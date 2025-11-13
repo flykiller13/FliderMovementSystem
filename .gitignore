@@ -1,0 +1,14 @@
+# Unreal build cache
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.sln
+*.suo
+*.opensdf
+*.VC.db
+*.VC.VC.opendb
+*.user
+*.userprefs
+*.log
