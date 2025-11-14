@@ -39,7 +39,7 @@ After installation, you can find the example Blueprint setup in the plugin's Con
 
 Want to see the FliderMovementSystem in action? Check out the example project featuring a Flider flying through a procedural city:
 
-**[Download Example Project on itch.io](https://itch.io)** _(Coming Soon)_
+**[Download Example Project on itch.io](https://flykiller13.itch.io/flider)**
 
 ## Support
 
