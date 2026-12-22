@@ -7,9 +7,6 @@
 #include "Components/SphereComponent.h"
 #include "FliderPawn.generated.h"
 
-/** Broadcast every time throttle is applied. ActionValue is the raw input (-1 to 1). */
-DECLARE_MULTICAST_DELEGATE_OneParam(FFliderThrottleAppliedSignature, float /*ActionValue*/);
-
 /**
  * Physics-based flight pawn with aerodynamic simulation.
  * Implements thrust, lift, drag, gravity, and stability forces for realistic glider-like flight behavior.
@@ -51,13 +48,6 @@ public:
 	UFUNCTION(BlueprintCallable)
 	void ApplyThrottle(float ActionValue);
 
-	/** Thrust force (before it is applied) for the given input: Throttle * ActionValue * ThrottleLimit. */
-	UFUNCTION(BlueprintPure)
-	float GetEffectiveThrottleForce(float ActionValue) const;
-
-	/** Fired by ApplyThrottle so other systems (for example fuel) can react to thrust without the pawn knowing them. */
-	FFliderThrottleAppliedSignature OnThrottleApplied;
-
 	/** Applies gravity force */
 	UFUNCTION(BlueprintCallable)
 	void ApplyGravity();
@@ -93,10 +83,6 @@ public:
 	/** Forward thrust force magnitude */
 	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly, Category="Flider")
 	float Throttle;
-
-	/** Scales all thrust, 0 to 1. Other systems set it to 0 to cut thrust (for example when out of fuel). */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Flider", meta=(ClampMin="0", ClampMax="1"))
-	float ThrottleLimit = 1.f;
 
 	/** Gravity force magnitude */
 	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly, Category="Flider")
