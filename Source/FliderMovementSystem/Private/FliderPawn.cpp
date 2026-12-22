@@ -91,9 +91,15 @@ void AFliderPawn::YawFlider(float ActionValue)
 
 void AFliderPawn::ApplyThrottle(float ActionValue)
 {
-	FVector ThrottleForce = GetActorForwardVector() * Throttle * ActionValue;
+	FVector ThrottleForce = GetActorForwardVector() * GetEffectiveThrottleForce(ActionValue);
 	if (Sphere)
 		Sphere->AddForce(ThrottleForce, NAME_None, true);
+	OnThrottleApplied.Broadcast(ActionValue);
+}
+
+float AFliderPawn::GetEffectiveThrottleForce(float ActionValue) const
+{
+	return Throttle * ActionValue * FMath::Clamp(ThrottleLimit, 0.f, 1.f);
 }
 
 void AFliderPawn::ApplyGravity()
