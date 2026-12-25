@@ -65,10 +65,6 @@ FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMo
 
 The tuning values, `bDebugForces` and the force functions moved from `AFliderPawn` to its `FlightMovement` component, for example `Pawn->Gravity` is now `Pawn->FlightMovement->Gravity`. Values changed in a Blueprint child of `AFliderPawn` have to be set again on the component. `ApplyThrottle` now clamps its input to 0 to 1.
 
-### Simulation experiment
-
-`AFliderSimGameMode`, `AFliderVisualizer`, the `FliderSim` files and `L_Simulation` are a separate experiment in running a simulation on its own thread. The movement component does not use them.
-
 ## Example Project
 
 Want to see the FliderMovementSystem in action? Check out the example project featuring a Flider flying through a procedural city:
