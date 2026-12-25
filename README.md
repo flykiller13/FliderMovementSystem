@@ -52,7 +52,9 @@ FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMo
 
 ### Physics body
 
-- All forces are applied as accelerations, so the tuning values do not depend on the body's mass, shape or inertia. Changing the body needs no retuning.
+- Thrust, lift and drag are real forces on the body's own mass, which you set on the body (Mass (kg) in its physics settings, or `SetMassOverrideInKg` during play, for example for cargo or fuel). A heavier plane speeds up more slowly, needs more speed to stay level and holds its speed longer. Gravity accelerates every mass the same.
+- Pitch, roll, yaw and stability do not depend on the body's mass, shape or inertia, so changing the body does not change the controls.
+- The tuning values are made for a 100 kg body, the mass of the example pawn. At 100 kg `Throttle` is the plane's acceleration in cm/s²; at 200 kg the plane gets half. To fly a 200 kg body the same way, double `Throttle`, `LiftMultiplier` and `DragCoefficient`. If you do not set a mass, Unreal calculates one from the body's size.
 - The component turns off engine gravity and linear damping on the body and sets its angular damping. Turn off `bConfigurePhysicsTarget` to manage these yourself.
 - The body's X axis is taken as the nose. If your mesh points another way, set `FlightAxesOffset`, for example a yaw of 90 for a nose along +Y.
 - A mesh needs simple collision to be the physics body. `SM_Flider` has it, covering the nose and wings, and its nose is along X. It is `SM_Flider_V2` at the size and direction the pawn uses. `SM_Flider_V3` has no simple collision.

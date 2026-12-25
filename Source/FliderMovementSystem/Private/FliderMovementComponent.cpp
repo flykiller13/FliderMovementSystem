@@ -6,6 +6,12 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogFliderMovement, Log, All);
 
+namespace
+{
+	/** The body mass in kg at which the tuning values are plain accelerations. Forces are the tuned value times this. */
+	constexpr float TuningMass = 100.f;
+}
+
 UFliderMovementComponent::UFliderMovementComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -76,6 +82,18 @@ void UFliderMovementComponent::AddAcceleration(const FVector& Acceleration) cons
 	}
 }
 
+FVector UFliderMovementComponent::AddTunedForce(const FVector& AccelerationAt100Kg) const
+{
+	if (!CanApplyForces())
+	{
+		return FVector::ZeroVector;
+	}
+
+	const FVector Force = AccelerationAt100Kg * TuningMass;
+	PhysicsTarget->AddForce(Force);
+	return Force / PhysicsTarget->GetMass();
+}
+
 void UFliderMovementComponent::AddAngularAcceleration(const FVector& Acceleration) const
 {
 	if (CanApplyForces())
@@ -108,7 +126,7 @@ void UFliderMovementComponent::ApplyThrottle(float ActionValue)
 
 	ThrustLevel = FMath::Min(FMath::Clamp(ActionValue, 0.f, 1.f), ThrottleLimit);
 	bThrottleApplied = true;
-	AddAcceleration(GetFlightRotation().GetForwardVector() * Throttle * ThrustLevel);
+	AddTunedForce(GetFlightRotation().GetForwardVector() * Throttle * ThrustLevel);
 	OnThrustApplied.Broadcast(ThrustLevel);
 }
 
@@ -124,7 +142,7 @@ bool UFliderMovementComponent::CanApplyThrust() const
 
 void UFliderMovementComponent::ApplyGravity()
 {
-	// Gravity always points down (world)
+	// Gravity always points down (world). Weight grows with mass, so the acceleration is the same for every mass.
 	const FVector GravityForce = FVector::DownVector * Gravity;
 	AddAcceleration(GravityForce);
 
@@ -189,12 +207,11 @@ void UFliderMovementComponent::ApplyLift()
 	const float LiftCoefficient = FMath::Clamp(FMath::Sin(GetAngleOfAttack() * 2.f), -0.5f, 1.5f); // TODO - Fix magic numbers
 
 	// Lift acts perpendicular to the wings (along the plane's up vector)
-	const FVector LiftForce = FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient;
-	AddAcceleration(LiftForce);
+	const FVector Lift = AddTunedForce(FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient);
 
 	if (bDebugForces)
 	{
-		DrawVector(LiftForce, FColor::Green);
+		DrawVector(Lift, FColor::Green);
 	}
 }
 
@@ -209,12 +226,11 @@ void UFliderMovementComponent::ApplyDrag()
 	// NOTE: Drag grows with the square of the speed. It is more realistic and slows the object at high speeds, although
 	//		 it can feel floaty. Linear drag lets the object gain more momentum (which can be fun), although it can gain
 	//		 too much speed and go out of control.
-	const FVector DragForce = -GetFlightVelocity().GetSafeNormal() * Speed * Speed * DragCoefficient;
-	AddAcceleration(DragForce);
+	const FVector Drag = AddTunedForce(-GetFlightVelocity().GetSafeNormal() * Speed * Speed * DragCoefficient);
 
 	if (bDebugForces)
 	{
-		DrawVector(DragForce, FColor::Purple);
+		DrawVector(Drag, FColor::Purple);
 	}
 }
 

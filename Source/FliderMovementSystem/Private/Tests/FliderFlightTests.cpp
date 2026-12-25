@@ -40,6 +40,7 @@ namespace FliderFlightTests
 			BodyType* Body = NewObject<BodyType>(Actor);
 			Body->SetCollisionProfileName("PhysicsActor");
 			Body->SetSimulatePhysics(true);
+			Body->SetMassOverrideInKg(NAME_None, 100.f);
 			SetUpBody(*Body);
 			Actor->SetRootComponent(Body);
 			Body->RegisterComponent();
@@ -145,7 +146,7 @@ bool FFliderDemoPawnFeelTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderBareActorTest, "FliderMovementSystem.Flight.BareActorFliesLikeDemoPawn", FliderFlightTests::Flags)
 bool FFliderBareActorTest::RunTest(const FString& Parameters)
 {
-	// A long box: its shape and inertia do not match the demo pawn. Its mass does not either.
+	// A long box: its shape and inertia do not match the demo pawn. Only its mass is the same.
 	FliderFlightTests::FFlightWorld World;
 	UFliderMovementComponent* Movement = World.SpawnBare<UBoxComponent>([](UBoxComponent& Box)
 	{
@@ -238,6 +239,53 @@ bool FFliderThrustCutTest::RunTest(const FString& Parameters)
 	}
 	TestTrue("The plane slows down and sinks", Velocities[0].X < 1500.0 && Velocities[0].Z < 0.0);
 	TestEqual("A cut flies like a released throttle", Velocities[1], Velocities[0], 0.1f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderMassTest, "FliderMovementSystem.Physics.MassDrivesForces", FliderFlightTests::Flags)
+bool FFliderMassTest::RunTest(const FString& Parameters)
+{
+	struct FChange
+	{
+		FVector Velocity;
+		FVector Spin;
+	};
+
+	// Change over one frame, so the two planes are compared in exactly the same state.
+	auto FlyOneFrame = [this](float Mass, const FVector& StartVelocity, float Throttle, float Gravity)
+	{
+		FliderFlightTests::FFlightWorld World;
+		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderPawn>()->FlightMovement;
+		UPrimitiveComponent* Body = Movement->GetPhysicsTarget();
+		TestEqual("The pawn's body starts at 100 kg", Body->GetMass(), 100.f, 0.01f);
+		Body->SetMassOverrideInKg(NAME_None, Mass); // Changed on the body during play; the component is not told
+		Movement->Gravity = Gravity;
+		Body->SetPhysicsLinearVelocity(StartVelocity);
+		Movement->ApplyThrottle(Throttle);
+		Movement->Pitch(1.f);
+		Movement->Roll(1.f);
+		Movement->Yaw(1.f);
+		World.Tick();
+		return FChange{Body->GetPhysicsLinearVelocity() - StartVelocity, Body->GetPhysicsAngularVelocityInDegrees()};
+	};
+
+	const FVector Rest = FVector::ZeroVector;
+	const FVector Descending(1500.f, 0.f, -300.f); // Nose above the direction of travel, so there is lift and drag
+
+	const FChange Thrust = FlyOneFrame(100.f, Rest, 1.f, 0.f);
+	TestTrue("Thrust accelerates", Thrust.Velocity.X > 100.0);
+	TestEqual("Twice the mass, half the thrust acceleration", FlyOneFrame(200.f, Rest, 1.f, 0.f).Velocity, Thrust.Velocity / 2.0, 0.1f);
+
+	const FChange Air = FlyOneFrame(100.f, Descending, 0.f, 0.f);
+	const FChange HeavyAir = FlyOneFrame(200.f, Descending, 0.f, 0.f);
+	TestTrue("Lift and drag act", Air.Velocity.Z > 1.0 && Air.Velocity.X < -1.0);
+	TestEqual("Twice the mass, half the lift and drag acceleration", HeavyAir.Velocity, Air.Velocity / 2.0, 0.1f);
+	TestTrue("Input turns the plane", Air.Spin.Size() > 1.0);
+	TestEqual("Turning does not depend on mass", HeavyAir.Spin, Air.Spin, 0.01f);
+
+	const FChange Fall = FlyOneFrame(100.f, Rest, 0.f, 980.f);
+	TestTrue("Gravity pulls down", Fall.Velocity.Z < -10.0);
+	TestEqual("Gravity does not depend on mass", FlyOneFrame(200.f, Rest, 0.f, 980.f).Velocity, Fall.Velocity, 0.01f);
 	return true;
 }
 

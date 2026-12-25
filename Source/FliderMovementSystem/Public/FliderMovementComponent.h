@@ -14,9 +14,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFliderThrustAppliedSignature, float
  * direction of travel. Add it to an actor with a physics-simulating primitive and call Pitch, Roll, Yaw and
  * ApplyThrottle every frame while there is input. The other forces are applied by the component's own tick.
  *
- * Forces act on the physics target: the owner's root primitive, or the one given to SetPhysicsTarget. Everything is
- * applied as an acceleration, so flight does not depend on the target's mass, shape or inertia, and the tuning values
- * need no scaling when the body changes.
+ * Forces act on the physics target: the owner's root primitive, or the one given to SetPhysicsTarget. Thrust, lift and
+ * drag are real forces on the target's own mass, so a heavier plane speeds up, climbs and slows down less. Gravity accelerates every mass the
+ * same. Turning (input and stability) is applied as acceleration, so the controls do not depend on the target's mass,
+ * shape or inertia.
  */
 UCLASS(ClassGroup=(Flider), meta=(BlueprintSpawnableComponent))
 class FLIDERMOVEMENTSYSTEM_API UFliderMovementComponent : public UActorComponent
@@ -112,7 +113,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Flider|Debug")
 	void DrawVector(FVector Vector, FColor Color) const;
 
-	/** Forward acceleration at full thrust. */
+	/** Forward acceleration at full thrust, for a 100 kg body. A heavier body gets less. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float Throttle = 10000.f;
 
@@ -120,11 +121,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float Gravity = 980.f;
 
-	/** Multiplier for lift. */
+	/** Multiplier for lift, for a 100 kg body. A heavier body gets less. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float LiftMultiplier = 5.f;
 
-	/** Multiplier for drag. Top speed is about sqrt(acceleration / DragCoefficient). */
+	/** Multiplier for drag, for a 100 kg body. A heavier body gets less. Top speed is about sqrt(Throttle / DragCoefficient). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float DragCoefficient = 0.001f;
 
@@ -157,7 +158,7 @@ public:
 
 	/**
 	 * Prepares the physics target: engine gravity and linear damping off (the component has its own gravity and drag)
-	 * and AngularDamping applied. Turn it off to manage these settings yourself.
+	 * and AngularDamping applied. The mass is left as it is. Turn it off to manage these settings yourself.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Physics")
 	bool bConfigurePhysicsTarget = true;
@@ -166,13 +167,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Physics", meta=(EditCondition="bConfigurePhysicsTarget", ClampMin="0"))
 	float AngularDamping = 2.f;
 
-	/** Draws the forces as arrows. */
+	/** Draws the forces as arrows, as long as the acceleration they give. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug")
 	bool bDebugForces = false;
 
 private:
 	bool CanApplyForces() const;
 	void AddAcceleration(const FVector& Acceleration) const;
+
+	/** Adds the force that gives a 100 kg body this acceleration. Returns what the target gets with its own mass. */
+	FVector AddTunedForce(const FVector& AccelerationAt100Kg) const;
+
 	void AddAngularAcceleration(const FVector& Acceleration) const;
 
 	UPROPERTY(Transient)
