@@ -14,7 +14,7 @@ The Flider system includes:
 - **Physics-Based Flight Mechanics** - Realistic flight simulation with natural movement dynamics
 - **Customizable Flight Parameters** - Adjust forces, and control characteristics to suit your needs
 - **Blueprint-Ready** - Easy to integrate with existing Unreal Engine projects
-- **Example Setup Included** - Pre-configured Blueprint example (BP_Flider) with a simple mesh to get you started quickly
+- **Demo Map Included** - `L_FliderDemo`, ready to play, with a pre-configured pawn (`BP_FliderDemoPawn`) and cubes to fly into
 
 ## Installation
 
@@ -54,18 +54,31 @@ FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMo
 
 - Thrust, lift and drag are real forces on the body's own mass, which you set on the body (Mass (kg) in its physics settings, or `SetMassOverrideInKg` during play, for example for cargo or fuel). A heavier plane speeds up more slowly, needs more speed to stay level and holds its speed longer. Gravity accelerates every mass the same.
 - Pitch, roll, yaw and stability do not depend on the body's mass, shape or inertia, so changing the body does not change the controls.
-- The tuning values are made for a 100 kg body, the mass of the example pawn. At 100 kg `Throttle` is the plane's acceleration in cm/s²; at 200 kg the plane gets half. To fly a 200 kg body the same way, double `Throttle`, `LiftMultiplier` and `DragCoefficient`. If you do not set a mass, Unreal calculates one from the body's size.
+- The tuning values are made for a 100 kg body, the mass of the demo pawn. At 100 kg `Throttle` is the plane's acceleration in cm/s²; at 200 kg the plane gets half. To fly a 200 kg body the same way, double `Throttle`, `LiftMultiplier` and `DragCoefficient`. If you do not set a mass, Unreal calculates one from the body's size.
 - The component turns off engine gravity and linear damping on the body and sets its angular damping. Turn off `bConfigurePhysicsTarget` to manage these yourself.
 - The body's X axis is taken as the nose. If your mesh points another way, set `FlightAxesOffset`, for example a yaw of 90 for a nose along +Y.
 - A mesh needs simple collision to be the physics body. `SM_Flider` has it, covering the nose and wings, and its nose is along X. It is `SM_Flider_V2` at the size and direction the pawn uses. `SM_Flider_V3` has no simple collision.
 
-### Example pawn
+### Demo
 
-`AFliderPawn` and its Blueprint `BP_Flider` are an example: the plane's mesh as the physics body, the component, a camera and input. To try it, enable "Show Plugin Content" in the Content Browser settings, drag `BP_Flider` into a level and possess it.
+Enable "Show Plugin Content" in the Content Browser settings, open `FliderMovementSystem Content/Demo/L_FliderDemo` and press Play. The orange cubes are fixed, the blue ones can be knocked over.
+
+| Input | Action |
+| --- | --- |
+| Left or right mouse button, mouse wheel | Thrust |
+| W, S | Pitch |
+| A, D | Roll |
+| Q, E | Yaw |
+| Mouse | Look around |
+
+- `BP_FliderDemoGameMode` only sets the pawn. The map selects it in its World Settings, so your project's own game mode is not affected.
+- `AFliderDemoPawn` and its Blueprint `BP_FliderDemoPawn` are an example: the plane's mesh as the physics body, the component, a camera and input. In your game, add the component to your own pawn instead.
 
 ### Upgrading from 1.0
 
-The tuning values, `bDebugForces` and the force functions moved from `AFliderPawn` to its `FlightMovement` component, for example `Pawn->Gravity` is now `Pawn->FlightMovement->Gravity`. Values changed in a Blueprint child of `AFliderPawn` have to be set again on the component. `ApplyThrottle` now clamps its input to 0 to 1.
+`AFliderPawn` is now `AFliderDemoPawn`, and `BP_Flider` is now `Demo/BP_FliderDemoPawn`. Blueprints that use them are redirected; C++ code has to use the new name and include `FliderDemoPawn.h`.
+
+The tuning values, `bDebugForces` and the force functions moved from the pawn to its `FlightMovement` component, for example `Pawn->Gravity` is now `Pawn->FlightMovement->Gravity`. Values changed in a Blueprint child of the pawn have to be set again on the component. `ApplyThrottle` now clamps its input to 0 to 1.
 
 The pawn's root is now its mesh, `FliderMesh`, instead of `Sphere`. Collision settings changed on the sphere in a Blueprint child have to be set again on the mesh.
 

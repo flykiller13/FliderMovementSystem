@@ -8,6 +8,8 @@
 #include "Engine/World.h"
 #include "FliderMovementComponent.h"
 #include "FliderDemoPawn.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/WorldSettings.h"
 #include "Tests/AutomationCommon.h"
 
 namespace FliderFlightTests
@@ -356,6 +358,24 @@ bool FFliderPhysicsTargetTest::RunTest(const FString& Parameters)
 
 	Pawn->FlightMovement->SetPhysicsTarget(nullptr);
 	TestTrue("Null goes back to the root", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderDemoMapTest, "FliderMovementSystem.Demo.MapFliesDemoPawn", FliderFlightTests::Flags)
+bool FFliderDemoMapTest::RunTest(const FString& Parameters)
+{
+	// The map has to bring its own game mode, or it would play with whatever the project uses.
+	const UWorld* Map = LoadObject<UWorld>(nullptr, TEXT("/FliderMovementSystem/Demo/L_FliderDemo.L_FliderDemo"));
+	if (!TestNotNull("Demo map", Map))
+	{
+		return false;
+	}
+	const TSubclassOf<AGameModeBase> GameMode = Map->GetWorldSettings()->DefaultGameMode;
+	if (TestNotNull("The map sets a game mode", GameMode.Get()))
+	{
+		const UClass* PawnClass = GameMode.GetDefaultObject()->DefaultPawnClass;
+		TestTrue("The game mode spawns the demo pawn", PawnClass && PawnClass->IsChildOf<AFliderDemoPawn>());
+	}
 	return true;
 }
 
