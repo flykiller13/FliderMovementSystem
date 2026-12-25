@@ -3,18 +3,25 @@
 
 #include "FliderPawn.h"
 
-#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "FliderMovementComponent.h"
+#include "UObject/ConstructorHelpers.h"
 
 AFliderPawn::AFliderPawn()
 {
 	// BP_Flider applies throttle on tick
 	PrimaryActorTick.bCanEverTick = true;
 
-	Sphere = CreateDefaultSubobject<USphereComponent>(TEXT("Sphere"));
-	SetRootComponent(Sphere);
-	Sphere->SetCollisionProfileName("PhysicsActor");
-	Sphere->SetSimulatePhysics(true);
+	FliderMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FliderMesh"));
+	SetRootComponent(FliderMesh);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/FliderMovementSystem/SM_Flider.SM_Flider"));
+	if (PlaneMesh.Succeeded())
+	{
+		FliderMesh->SetStaticMesh(PlaneMesh.Object);
+	}
+	FliderMesh->SetCollisionProfileName("PhysicsActor");
+	FliderMesh->SetSimulatePhysics(true);
 
 	// Flies the root by default and sets its gravity and damping
 	FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMovement"));

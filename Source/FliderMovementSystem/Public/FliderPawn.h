@@ -7,11 +7,11 @@
 #include "FliderPawn.generated.h"
 
 class UFliderMovementComponent;
-class USphereComponent;
+class UStaticMeshComponent;
 
 /**
- * Example pawn: a physics sphere flown by a UFliderMovementComponent, which holds the flight model and its tuning.
- * BP_Flider adds the mesh, camera and input. A game should add the component to its own pawn instead of
+ * Example pawn: the plane's mesh as physics body, flown by a UFliderMovementComponent, which holds the flight model
+ * and its tuning. BP_Flider adds the camera and input. A game should add the component to its own pawn instead of
  * inheriting from this one.
  */
 UCLASS(Blueprintable)
@@ -39,9 +39,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Flider")
 	float GetSpeed() const;
 
-	/** Root and physics body */
+	/** Root, physics body and visible plane. The mesh has to have simple collision. */
 	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category="Flider")
-	TObjectPtr<USphereComponent> Sphere;
+	TObjectPtr<UStaticMeshComponent> FliderMesh;
 
 	/** The flight model and its tuning values */
 	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category="Flider")

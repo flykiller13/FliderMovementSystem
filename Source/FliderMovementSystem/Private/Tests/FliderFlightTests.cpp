@@ -3,7 +3,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Components/BoxComponent.h"
-#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -115,15 +114,15 @@ namespace FliderFlightTests
 		}
 	}
 
-	UStaticMesh* LoadFliderMesh()
+	UStaticMesh* LoadSidewaysMesh()
 	{
 		return LoadObject<UStaticMesh>(nullptr, TEXT("/FliderMovementSystem/SM_Flider_V2.SM_Flider_V2"));
 	}
 
-	/** The mesh as the demo shows it: 0.4 scale, turned so its nose (+Y in the mesh) points along world X. */
-	void SetUpMeshBody(UStaticMeshComponent& Mesh)
+	/** A mesh modelled with its nose along +Y, turned so the nose points along world X. */
+	void SetUpSidewaysMesh(UStaticMeshComponent& Mesh)
 	{
-		Mesh.SetStaticMesh(LoadFliderMesh());
+		Mesh.SetStaticMesh(LoadSidewaysMesh());
 		Mesh.SetRelativeScale3D(FVector(0.4f));
 		Mesh.SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
 	}
@@ -137,7 +136,7 @@ bool FFliderDemoPawnFeelTest::RunTest(const FString& Parameters)
 	{
 		FliderFlightTests::FFlightWorld World;
 		AFliderPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderPawn>();
-		TestTrue("The component flies the pawn's sphere", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->Sphere);
+		TestTrue("The component flies the pawn's mesh", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
 		FliderFlightTests::TestFlight(*this, bPowered ? TEXT("Powered") : TEXT("Unpowered"), World, *Pawn->FlightMovement, bPowered);
 	}
 	return true;
@@ -146,32 +145,31 @@ bool FFliderDemoPawnFeelTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderBareActorTest, "FliderMovementSystem.Flight.BareActorFliesLikeDemoPawn", FliderFlightTests::Flags)
 bool FFliderBareActorTest::RunTest(const FString& Parameters)
 {
-	// A long, heavy box: nothing about its shape, mass or inertia matches the demo sphere.
+	// A long box: its shape and inertia do not match the demo pawn. Its mass does not either.
 	FliderFlightTests::FFlightWorld World;
 	UFliderMovementComponent* Movement = World.SpawnBare<UBoxComponent>([](UBoxComponent& Box)
 	{
 		Box.SetBoxExtent(FVector(150.f, 40.f, 10.f));
-		Box.SetMassOverrideInKg(NAME_None, 750.f);
 	});
-	FliderFlightTests::TestFlight(*this, TEXT("Heavy box"), World, *Movement, true);
+	FliderFlightTests::TestFlight(*this, TEXT("Box"), World, *Movement, true);
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderMeshBodyTest, "FliderMovementSystem.Flight.MeshBodyFliesLikeDemoPawn", FliderFlightTests::Flags)
-bool FFliderMeshBodyTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderAxesOffsetTest, "FliderMovementSystem.Flight.AxesOffsetFliesLikeDemoPawn", FliderFlightTests::Flags)
+bool FFliderAxesOffsetTest::RunTest(const FString& Parameters)
 {
-	if (!TestNotNull("Flider mesh", FliderFlightTests::LoadFliderMesh()))
+	if (!TestNotNull("Flider mesh", FliderFlightTests::LoadSidewaysMesh()))
 	{
 		return false;
 	}
 	FliderFlightTests::FFlightWorld World;
-	UFliderMovementComponent* Movement = World.SpawnBare<UStaticMeshComponent>(FliderFlightTests::SetUpMeshBody, FliderFlightTests::MeshAxesOffset);
+	UFliderMovementComponent* Movement = World.SpawnBare<UStaticMeshComponent>(FliderFlightTests::SetUpSidewaysMesh, FliderFlightTests::MeshAxesOffset);
 	FliderFlightTests::TestFlight(*this, TEXT("Mesh body"), World, *Movement, true);
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderMeshNoseTest, "FliderMovementSystem.Physics.MeshBodyHitsWithNose", FliderFlightTests::Flags)
-bool FFliderMeshNoseTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderPawnNoseTest, "FliderMovementSystem.Physics.PawnHitsWithNose", FliderFlightTests::Flags)
+bool FFliderPawnNoseTest::RunTest(const FString& Parameters)
 {
 	// Flies straight at a wall. The furthest the body's origin gets is how far the nose reaches in front of it.
 	auto DistanceToWall = [](FliderFlightTests::FFlightWorld& World, UFliderMovementComponent& Movement)
@@ -186,6 +184,7 @@ bool FFliderMeshNoseTest::RunTest(const FString& Parameters)
 		Box->RegisterComponent();
 
 		Movement.Gravity = 0.f;
+		Movement.SetThrottleLimit(0.f); // BP_Flider applies throttle itself; at speed the body sinks into the wall for a frame
 		Movement.GetPhysicsTarget()->SetPhysicsLinearVelocity(FVector(300.f, 0.f, 0.f));
 		double Furthest = 0.0;
 		for (int32 i = 0; i < 180; ++i)
@@ -196,18 +195,49 @@ bool FFliderMeshNoseTest::RunTest(const FString& Parameters)
 		return static_cast<float>(WallFace - Furthest);
 	};
 
-	FliderFlightTests::FFlightWorld SphereWorld;
-	AFliderPawn* Pawn = SphereWorld.GetTestWorld()->SpawnActor<AFliderPawn>();
-	const float SphereReach = DistanceToWall(SphereWorld, *Pawn->FlightMovement);
+	// BP_Flider sets up input for its player on BeginPlay, and this world has none.
+	AddExpectedError(TEXT("SetInputMode_GameOnly expects a valid player controller"), EAutomationExpectedErrorFlags::Contains, 0);
+	AddExpectedError(TEXT("GetLocalPlayerSubSystemFromPlayerController"), EAutomationExpectedErrorFlags::Contains, 0);
 
-	FliderFlightTests::FFlightWorld MeshWorld;
-	UFliderMovementComponent* Movement = MeshWorld.SpawnBare<UStaticMeshComponent>(FliderFlightTests::SetUpMeshBody, FliderFlightTests::MeshAxesOffset);
-	const float MeshReach = DistanceToWall(MeshWorld, *Movement);
+	// Both the C++ pawn and its Blueprint, which must not put another body in front of or in place of the mesh.
+	UClass* BlueprintPawn = LoadClass<AFliderPawn>(nullptr, TEXT("/FliderMovementSystem/BP_Flider.BP_Flider_C"));
+	if (!TestNotNull("BP_Flider", BlueprintPawn))
+	{
+		return false;
+	}
+	for (UClass* PawnClass : {AFliderPawn::StaticClass(), BlueprintPawn})
+	{
+		FliderFlightTests::FFlightWorld World;
+		AFliderPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderPawn>(PawnClass);
+		TestTrue("The mesh is the physics body", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
+		const float Reach = DistanceToWall(World, *Pawn->FlightMovement);
 
-	// The visible nose is 60.6 cm in front of the origin at this scale.
-	AddInfo(FString::Printf(TEXT("Stops at: sphere %.1f cm, mesh %.1f cm"), SphereReach, MeshReach));
-	TestTrue("The sphere lets the nose through", SphereReach < 40.f);
-	TestTrue("The mesh stops within 6 cm of its visible nose", MeshReach > 54.6f && MeshReach < 66.6f);
+		// The visible nose is 60.6 cm in front of the origin.
+		TestTrue(FString::Printf(TEXT("%s stops within 6 cm of its visible nose (%.1f cm)"), *PawnClass->GetName(), Reach), Reach > 54.6f && Reach < 66.6f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderThrustCutTest, "FliderMovementSystem.Flight.CutThrustFliesLikeNoThrust", FliderFlightTests::Flags)
+bool FFliderThrustCutTest::RunTest(const FString& Parameters)
+{
+	// Level flight at cruise speed, then no thrust: from the player letting go, or from a cut while still asking for it.
+	FVector Velocities[2];
+	for (const bool bCutByLimit : {false, true})
+	{
+		FliderFlightTests::FFlightWorld World;
+		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderPawn>()->FlightMovement;
+		Movement->GetPhysicsTarget()->SetPhysicsLinearVelocity(FVector(1500.f, 0.f, 0.f));
+		Movement->SetThrottleLimit(bCutByLimit ? 0.f : 1.f);
+		for (int32 i = 0; i < 300; ++i)
+		{
+			Movement->ApplyThrottle(bCutByLimit ? 1.f : 0.f);
+			World.Tick();
+		}
+		Velocities[bCutByLimit] = Movement->GetFlightVelocity();
+	}
+	TestTrue("The plane slows down and sinks", Velocities[0].X < 1500.0 && Velocities[0].Z < 0.0);
+	TestEqual("A cut flies like a released throttle", Velocities[1], Velocities[0], 0.1f);
 	return true;
 }
 
@@ -270,14 +300,14 @@ bool FFliderPhysicsTargetTest::RunTest(const FString& Parameters)
 	Pawn->FlightMovement->SetPhysicsTarget(Box);
 	TestFalse("Engine gravity is off on the new target", Box->IsGravityEnabled());
 
-	const FVector SphereBefore = Pawn->Sphere->GetPhysicsLinearVelocity();
+	const FVector MeshBefore = Pawn->FliderMesh->GetPhysicsLinearVelocity();
 	Pawn->FlightMovement->ApplyThrottle(1.f);
 	World.Tick();
 	TestTrue("The new target is flown", Box->GetPhysicsLinearVelocity().X > 100.0);
-	TestEqual("The old target is left alone", Pawn->Sphere->GetPhysicsLinearVelocity(), SphereBefore, 0.1f);
+	TestEqual("The old target is left alone", Pawn->FliderMesh->GetPhysicsLinearVelocity(), MeshBefore, 0.1f);
 
 	Pawn->FlightMovement->SetPhysicsTarget(nullptr);
-	TestTrue("Null goes back to the root", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->Sphere);
+	TestTrue("Null goes back to the root", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
 	return true;
 }
 
