@@ -81,8 +81,14 @@ Enable "Show Plugin Content" in the Content Browser settings, open `FliderMoveme
 | A, D | Roll |
 | Q, E | Yaw |
 | Mouse | Look around |
+| F | Force arrows, with a legend |
+| Tab | Mouse cursor on or off, to use the HUD |
+| R | Restart |
+| Esc | Exit |
 
-- `BP_FliderDemoGameMode` only sets the pawn. The map selects it in its World Settings, so your project's own game mode is not affected.
+- The HUD (`BPW_FliderDemoHUD`) shows speed, thrust, climb and load, and lets you change gravity, lift, drag and maximum throttle while flying.
+- `BP_FliderDemoPlayerController` holds the demo's own keys, the input mode and the HUD. The flying keys are on the pawn.
+- `BP_FliderDemoGameMode` only sets the pawn and the controller. The map selects it in its World Settings, so your project's own game mode is not affected.
 - `AFliderDemoPawn` and its Blueprint `BP_FliderDemoPawn` are an example: the plane's mesh as the physics body, the component, a camera and input. In your game, add the component to your own pawn instead.
 
 ### Upgrading from 1.0

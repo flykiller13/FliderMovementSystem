@@ -9,6 +9,7 @@
 #include "FliderMovementComponent.h"
 #include "FliderDemoPawn.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "Tests/AutomationCommon.h"
 
@@ -518,6 +519,8 @@ bool FFliderDemoMapTest::RunTest(const FString& Parameters)
 	{
 		const UClass* PawnClass = GameMode.GetDefaultObject()->DefaultPawnClass;
 		TestTrue("The game mode spawns the demo pawn", PawnClass && PawnClass->IsChildOf<AFliderDemoPawn>());
+		const UClass* ControllerClass = GameMode.GetDefaultObject()->PlayerControllerClass;
+		TestEqual("The game mode uses the demo controller", GetNameSafe(ControllerClass), FString(TEXT("BP_FliderDemoPlayerController_C")));
 	}
 	return true;
 }
