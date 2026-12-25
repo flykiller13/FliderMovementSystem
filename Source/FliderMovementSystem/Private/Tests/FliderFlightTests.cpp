@@ -7,7 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "FliderMovementComponent.h"
-#include "FliderPawn.h"
+#include "FliderDemoPawn.h"
 #include "Tests/AutomationCommon.h"
 
 namespace FliderFlightTests
@@ -59,7 +59,7 @@ namespace FliderFlightTests
 		FRotator Rotation;
 	};
 
-	// Flight of the original demo pawn (forces inside AFliderPawn, before the movement component existed), sampled
+	// Flight of the original demo pawn (forces inside AFliderDemoPawn, before the movement component existed), sampled
 	// every 2 seconds while playing the script in TestFlight. The component has to reproduce it.
 	const FSample PoweredFlight[] =
 	{
@@ -136,7 +136,7 @@ bool FFliderDemoPawnFeelTest::RunTest(const FString& Parameters)
 	for (const bool bPowered : {true, false})
 	{
 		FliderFlightTests::FFlightWorld World;
-		AFliderPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderPawn>();
+		AFliderDemoPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>();
 		TestTrue("The component flies the pawn's mesh", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
 		FliderFlightTests::TestFlight(*this, bPowered ? TEXT("Powered") : TEXT("Unpowered"), World, *Pawn->FlightMovement, bPowered);
 	}
@@ -185,7 +185,7 @@ bool FFliderPawnNoseTest::RunTest(const FString& Parameters)
 		Box->RegisterComponent();
 
 		Movement.Gravity = 0.f;
-		Movement.SetThrottleLimit(0.f); // BP_Flider applies throttle itself; at speed the body sinks into the wall for a frame
+		Movement.SetThrottleLimit(0.f); // BP_FliderDemoPawn applies throttle itself; at speed the body sinks into the wall for a frame
 		Movement.GetPhysicsTarget()->SetPhysicsLinearVelocity(FVector(300.f, 0.f, 0.f));
 		double Furthest = 0.0;
 		for (int32 i = 0; i < 180; ++i)
@@ -196,20 +196,20 @@ bool FFliderPawnNoseTest::RunTest(const FString& Parameters)
 		return static_cast<float>(WallFace - Furthest);
 	};
 
-	// BP_Flider sets up input for its player on BeginPlay, and this world has none.
+	// BP_FliderDemoPawn sets up input for its player on BeginPlay, and this world has none.
 	AddExpectedError(TEXT("SetInputMode_GameOnly expects a valid player controller"), EAutomationExpectedErrorFlags::Contains, 0);
 	AddExpectedError(TEXT("GetLocalPlayerSubSystemFromPlayerController"), EAutomationExpectedErrorFlags::Contains, 0);
 
 	// Both the C++ pawn and its Blueprint, which must not put another body in front of or in place of the mesh.
-	UClass* BlueprintPawn = LoadClass<AFliderPawn>(nullptr, TEXT("/FliderMovementSystem/BP_Flider.BP_Flider_C"));
-	if (!TestNotNull("BP_Flider", BlueprintPawn))
+	UClass* BlueprintPawn = LoadClass<AFliderDemoPawn>(nullptr, TEXT("/FliderMovementSystem/Demo/BP_FliderDemoPawn.BP_FliderDemoPawn_C"));
+	if (!TestNotNull("BP_FliderDemoPawn", BlueprintPawn))
 	{
 		return false;
 	}
-	for (UClass* PawnClass : {AFliderPawn::StaticClass(), BlueprintPawn})
+	for (UClass* PawnClass : {AFliderDemoPawn::StaticClass(), BlueprintPawn})
 	{
 		FliderFlightTests::FFlightWorld World;
-		AFliderPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderPawn>(PawnClass);
+		AFliderDemoPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>(PawnClass);
 		TestTrue("The mesh is the physics body", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
 		const float Reach = DistanceToWall(World, *Pawn->FlightMovement);
 
@@ -227,7 +227,7 @@ bool FFliderThrustCutTest::RunTest(const FString& Parameters)
 	for (const bool bCutByLimit : {false, true})
 	{
 		FliderFlightTests::FFlightWorld World;
-		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderPawn>()->FlightMovement;
+		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>()->FlightMovement;
 		Movement->GetPhysicsTarget()->SetPhysicsLinearVelocity(FVector(1500.f, 0.f, 0.f));
 		Movement->SetThrottleLimit(bCutByLimit ? 0.f : 1.f);
 		for (int32 i = 0; i < 300; ++i)
@@ -255,7 +255,7 @@ bool FFliderMassTest::RunTest(const FString& Parameters)
 	auto FlyOneFrame = [this](float Mass, const FVector& StartVelocity, float Throttle, float Gravity)
 	{
 		FliderFlightTests::FFlightWorld World;
-		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderPawn>()->FlightMovement;
+		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>()->FlightMovement;
 		UPrimitiveComponent* Body = Movement->GetPhysicsTarget();
 		TestEqual("The pawn's body starts at 100 kg", Body->GetMass(), 100.f, 0.01f);
 		Body->SetMassOverrideInKg(NAME_None, Mass); // Changed on the body during play; the component is not told
@@ -293,7 +293,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderThrustLevelTest, "FliderMovementSystem.T
 bool FFliderThrustLevelTest::RunTest(const FString& Parameters)
 {
 	FliderFlightTests::FFlightWorld World;
-	UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderPawn>()->FlightMovement;
+	UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>()->FlightMovement;
 
 	// Any UFUNCTION taking a float can listen; another component's limit then holds the last level broadcast.
 	UFliderMovementComponent* Listener = NewObject<UFliderMovementComponent>();
@@ -338,7 +338,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderPhysicsTargetTest, "FliderMovementSystem
 bool FFliderPhysicsTargetTest::RunTest(const FString& Parameters)
 {
 	FliderFlightTests::FFlightWorld World;
-	AFliderPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderPawn>();
+	AFliderDemoPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>();
 
 	UBoxComponent* Box = NewObject<UBoxComponent>(Pawn);
 	Box->SetCollisionProfileName("PhysicsActor");

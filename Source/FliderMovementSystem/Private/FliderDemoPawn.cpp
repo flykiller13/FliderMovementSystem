@@ -1,16 +1,16 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 
-#include "FliderPawn.h"
+#include "FliderDemoPawn.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FliderMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
-AFliderPawn::AFliderPawn()
+AFliderDemoPawn::AFliderDemoPawn()
 {
-	// BP_Flider applies throttle on tick
+	// BP_FliderDemoPawn applies throttle on tick
 	PrimaryActorTick.bCanEverTick = true;
 
 	FliderMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FliderMesh"));
@@ -28,27 +28,27 @@ AFliderPawn::AFliderPawn()
 	FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMovement"));
 }
 
-void AFliderPawn::PitchFlider(float ActionValue)
+void AFliderDemoPawn::PitchFlider(float ActionValue)
 {
 	FlightMovement->Pitch(ActionValue);
 }
 
-void AFliderPawn::RollFlider(float ActionValue)
+void AFliderDemoPawn::RollFlider(float ActionValue)
 {
 	FlightMovement->Roll(ActionValue);
 }
 
-void AFliderPawn::YawFlider(float ActionValue)
+void AFliderDemoPawn::YawFlider(float ActionValue)
 {
 	FlightMovement->Yaw(ActionValue);
 }
 
-void AFliderPawn::ApplyThrottle(float ActionValue)
+void AFliderDemoPawn::ApplyThrottle(float ActionValue)
 {
 	FlightMovement->ApplyThrottle(ActionValue);
 }
 
-float AFliderPawn::GetSpeed() const
+float AFliderDemoPawn::GetSpeed() const
 {
 	return FlightMovement->GetSpeed();
 }
