@@ -22,7 +22,7 @@ AFliderDemoPawn::AFliderDemoPawn()
 	}
 	FliderMesh->SetCollisionProfileName("PhysicsActor");
 	FliderMesh->SetSimulatePhysics(true);
-	FliderMesh->SetMassOverrideInKg(NAME_None, 100.f); // The mass the tuning values are made for
+	FliderMesh->BodyInstance.SetMassOverride(100.f); // The mass the tuning values are made for
 
 	// Flies the root by default and sets its gravity and damping
 	FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMovement"));
