@@ -35,8 +35,8 @@ void UFliderMovementComponent::SetPhysicsTarget(UPrimitiveComponent* NewTarget)
 
 	if (PhysicsTarget && bConfigurePhysicsTarget)
 	{
-		PhysicsTarget->SetEnableGravity(false);
-		PhysicsTarget->SetLinearDamping(0.f);
+		PhysicsTarget->SetEnableGravity(false); // We use custom gravity like real men
+		PhysicsTarget->SetLinearDamping(0.f); // We use our own **exponential** drag
 		PhysicsTarget->SetAngularDamping(AngularDamping);
 	}
 }
@@ -125,8 +125,7 @@ bool UFliderMovementComponent::CanApplyThrust() const
 void UFliderMovementComponent::ApplyGravity()
 {
 	// Gravity always points down (world)
-	const float Powered = PoweredThrustLevel > 0.f ? FMath::Min(ThrustLevel / PoweredThrustLevel, 1.f) : 1.f;
-	const FVector GravityForce = FVector::DownVector * Gravity * FMath::Lerp(UnpoweredGravityScale, 1.f, Powered);
+	const FVector GravityForce = FVector::DownVector * Gravity;
 	AddAcceleration(GravityForce);
 
 	if (bDebugForces)

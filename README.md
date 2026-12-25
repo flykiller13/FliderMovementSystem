@@ -50,8 +50,6 @@ FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMo
 - `OnThrustApplied` fires on every `ApplyThrottle` with that level.
 - `SetThrottleLimit` caps thrust. Use 0 to cut it, for example when out of fuel, and 1 to give it back.
 
-Without thrust, gravity gets stronger so that the plane clearly loses altitude. `UnpoweredGravityScale` sets how hard it falls (1 turns this off), and `PoweredThrustLevel` is the thrust from which gravity is normal.
-
 ### Physics body
 
 - All forces are applied as accelerations, so the tuning values do not depend on the body's mass, shape or inertia. Changing the body needs no retuning.

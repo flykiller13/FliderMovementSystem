@@ -137,7 +137,6 @@ bool FFliderDemoPawnFeelTest::RunTest(const FString& Parameters)
 	{
 		FliderFlightTests::FFlightWorld World;
 		AFliderPawn* Pawn = World.GetTestWorld()->SpawnActor<AFliderPawn>();
-		Pawn->FlightMovement->UnpoweredGravityScale = 1.f; // The original pawn had no extra gravity without thrust
 		TestTrue("The component flies the pawn's sphere", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->Sphere);
 		FliderFlightTests::TestFlight(*this, bPowered ? TEXT("Powered") : TEXT("Unpowered"), World, *Pawn->FlightMovement, bPowered);
 	}
@@ -209,30 +208,6 @@ bool FFliderMeshNoseTest::RunTest(const FString& Parameters)
 	AddInfo(FString::Printf(TEXT("Stops at: sphere %.1f cm, mesh %.1f cm"), SphereReach, MeshReach));
 	TestTrue("The sphere lets the nose through", SphereReach < 40.f);
 	TestTrue("The mesh stops within 6 cm of its visible nose", MeshReach > 54.6f && MeshReach < 66.6f);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderUnpoweredFallTest, "FliderMovementSystem.Flight.FallsWithoutThrust", FliderFlightTests::Flags)
-bool FFliderUnpoweredFallTest::RunTest(const FString& Parameters)
-{
-	// Level flight at cruise speed, then no thrust: from the player letting go, or from a cut while still asking for it.
-	for (const bool bCutByLimit : {false, true})
-	{
-		FliderFlightTests::FFlightWorld World;
-		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderPawn>()->FlightMovement;
-		Movement->GetPhysicsTarget()->SetPhysicsLinearVelocity(FVector(1500.f, 0.f, 0.f));
-		Movement->SetThrottleLimit(bCutByLimit ? 0.f : 1.f);
-		for (int32 i = 0; i < 300; ++i)
-		{
-			Movement->ApplyThrottle(bCutByLimit ? 1.f : 0.f);
-			World.Tick();
-		}
-		const double SinkRate = -Movement->GetFlightVelocity().Z;
-		const double Lost = -Movement->GetPhysicsTarget()->GetComponentLocation().Z;
-		AddInfo(FString::Printf(TEXT("FALL after 5 s: sinking %.0f cm/s, lost %.0f cm"), SinkRate, Lost));
-		// The original model sank at about 170 cm/s here.
-		TestTrue(FString::Printf(TEXT("Sinks faster than 600 cm/s after 5 s (%.0f)"), SinkRate), SinkRate > 600.0);
-	}
 	return true;
 }
 
