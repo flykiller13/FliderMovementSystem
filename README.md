@@ -95,7 +95,7 @@ For questions, issues, or support:
 
 ## Technical Details
 
-- **Engine Compatibility**: Unreal Engine 5.6.1+
+- **Engine Compatibility**: Unreal Engine 5.9+
 - **Plugin Version**: 1.0
 - **Category**: Simulation
 - **Module Type**: Runtime
