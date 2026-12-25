@@ -76,7 +76,7 @@ public:
 	// The forces below are applied by the component's tick. They are public for debugging: turn the tick off to apply
 	// them one at a time.
 
-	/** Applies gravity, straight down in the world. */
+	/** Applies gravity, straight down in the world. It is stronger without thrust, see UnpoweredGravityScale. */
 	UFUNCTION(BlueprintCallable, Category="Flider|Forces")
 	void ApplyGravity();
 
@@ -119,6 +119,17 @@ public:
 	/** Downward acceleration. Replaces the engine's gravity. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float Gravity = 980.f;
+
+	/**
+	 * How many times stronger gravity gets without thrust, so losing the engine means losing altitude. 1 leaves
+	 * gravity alone, which gives a long, floaty glide.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning", meta=(ClampMin="1"))
+	float UnpoweredGravityScale = 3.f;
+
+	/** Thrust level from which gravity is normal. Below it, UnpoweredGravityScale fades in down to zero thrust. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning", meta=(ClampMin="0", ClampMax="1"))
+	float PoweredThrustLevel = 0.1f;
 
 	/** Multiplier for lift. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")

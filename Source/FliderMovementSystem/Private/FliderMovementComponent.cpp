@@ -125,7 +125,8 @@ bool UFliderMovementComponent::CanApplyThrust() const
 void UFliderMovementComponent::ApplyGravity()
 {
 	// Gravity always points down (world)
-	const FVector GravityForce = FVector::DownVector * Gravity;
+	const float Powered = PoweredThrustLevel > 0.f ? FMath::Min(ThrustLevel / PoweredThrustLevel, 1.f) : 1.f;
+	const FVector GravityForce = FVector::DownVector * Gravity * FMath::Lerp(UnpoweredGravityScale, 1.f, Powered);
 	AddAcceleration(GravityForce);
 
 	if (bDebugForces)
