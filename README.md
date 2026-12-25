@@ -50,6 +50,17 @@ FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMo
 - `OnThrustApplied` fires on every `ApplyThrottle` with that level.
 - `SetThrottleLimit` caps thrust. Use 0 to cut it, for example when out of fuel, and 1 to give it back.
 
+### Flight state
+
+All of this can be read and used from Blueprint.
+
+- **Forces:** `GetLastThrustForce`, `GetLastLiftForce`, `GetLastDragForce` and `GetLastGravityForce` return what was applied in the last tick, in world space, as forces (kg cm/s²). Divide by the body's mass for the acceleration. `GetLastStabilityTorque` and `GetLastControlTorque` return angular acceleration (rad/s²), because turning ignores mass.
+- **Applied input:** `GetAppliedPitch`, `GetAppliedRoll` and `GetAppliedYaw` return the input that acted in the last tick. Input is not clamped, so a value past 1 turns the plane faster and is returned as it is.
+- **Flight data:** `IsAerodynamicsActive` (fast enough for lift, drag and stability, see `MinSpeedForAerodynamics`), `GetVerticalSpeed` (cm/s, up is positive) and `GetGLoad` (1 in level flight, 0 in free fall, measured against the component's `Gravity`).
+- **Control:** `SetControlEnabled(false)` ignores input while the plane keeps falling and gliding, for an intro, death or a cutscene. `SetFlightEnabled(false)` suspends all of the component's forces.
+- **Respawn:** move the body, then call `ResetMotion` to bring it to rest and clear its flight state.
+- **Debugging:** `bDebugForces` draws arrows for thrust (red), lift (green), drag (purple), gravity (cyan), velocity (yellow), and the turning axes of stability (orange) and input (white).
+
 ### Physics body
 
 - Thrust, lift and drag are real forces on the body's own mass, which you set on the body (Mass (kg) in its physics settings, or `SetMassOverrideInKg` during play, for example for cargo or fuel). A heavier plane speeds up more slowly, needs more speed to stay level and holds its speed longer. Gravity accelerates every mass the same.

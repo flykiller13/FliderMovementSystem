@@ -10,6 +10,12 @@ namespace
 {
 	/** The body mass in kg at which the tuning values are plain accelerations. Forces are the tuned value times this. */
 	constexpr float TuningMass = 100.f;
+
+	/** How fast the G-load reading follows the measured one, per second. */
+	constexpr float GLoadInterpSpeed = 10.f;
+
+	/** Length in cm of the debug arrow for 1 rad/s^2 of turning. */
+	constexpr float TorqueArrowScale = 100.f;
 }
 
 UFliderMovementComponent::UFliderMovementComponent()
@@ -28,7 +34,7 @@ void UFliderMovementComponent::BeginPlay()
 		SetPhysicsTarget(nullptr);
 	}
 
-	if (!CanApplyForces())
+	if (!HasSimulatingTarget())
 	{
 		UE_LOG(LogFliderMovement, Warning, TEXT("%s has no physics target that simulates physics, so it will not fly. Give the actor a simulating root primitive or call SetPhysicsTarget."), *GetPathName());
 	}
@@ -38,6 +44,10 @@ void UFliderMovementComponent::SetPhysicsTarget(UPrimitiveComponent* NewTarget)
 {
 	const AActor* Owner = GetOwner();
 	PhysicsTarget = NewTarget ? NewTarget : (Owner ? Cast<UPrimitiveComponent>(Owner->GetRootComponent()) : nullptr);
+
+	// What was measured on the previous target says nothing about this one
+	PreviousDeltaTime = 0.f;
+	GLoad = 1.f;
 
 	if (PhysicsTarget && bConfigurePhysicsTarget)
 	{
@@ -57,6 +67,19 @@ void UFliderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 	bThrottleApplied = false;
 
+	LastThrustForce = PendingThrustForce;
+	PendingThrustForce = FVector::ZeroVector;
+	LastControlTorque = PendingControlTorque;
+	PendingControlTorque = FVector::ZeroVector;
+	DrawTorque(LastControlTorque, FColor::White);
+
+	AppliedPitch = PendingPitch;
+	AppliedRoll = PendingRoll;
+	AppliedYaw = PendingYaw;
+	PendingPitch = PendingRoll = PendingYaw = 0.f;
+
+	UpdateGLoad(DeltaTime);
+
 	ApplyDrag();
 	ApplyGravity();
 	ApplyLift();
@@ -68,18 +91,20 @@ void UFliderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 }
 
-bool UFliderMovementComponent::CanApplyForces() const
+bool UFliderMovementComponent::HasSimulatingTarget() const
 {
 	// Physics can be switched off during play (for example when the plane is destroyed); forces would then only warn.
 	return PhysicsTarget && PhysicsTarget->IsSimulatingPhysics();
 }
 
-void UFliderMovementComponent::AddAcceleration(const FVector& Acceleration) const
+bool UFliderMovementComponent::CanApplyForces() const
 {
-	if (CanApplyForces())
-	{
-		PhysicsTarget->AddForce(Acceleration, NAME_None, true);
-	}
+	return bFlightEnabled && HasSimulatingTarget();
+}
+
+bool UFliderMovementComponent::CanControl() const
+{
+	return bControlEnabled && CanApplyForces();
 }
 
 FVector UFliderMovementComponent::AddTunedForce(const FVector& AccelerationAt100Kg) const
@@ -91,7 +116,23 @@ FVector UFliderMovementComponent::AddTunedForce(const FVector& AccelerationAt100
 
 	const FVector Force = AccelerationAt100Kg * TuningMass;
 	PhysicsTarget->AddForce(Force);
-	return Force / PhysicsTarget->GetMass();
+	return Force;
+}
+
+void UFliderMovementComponent::DrawForce(const FVector& Force, const FColor& Color) const
+{
+	if (bDebugForces && CanApplyForces())
+	{
+		DrawVector(Force / PhysicsTarget->GetMass(), Color);
+	}
+}
+
+void UFliderMovementComponent::DrawTorque(const FVector& Torque, const FColor& Color) const
+{
+	if (bDebugForces && !Torque.IsNearlyZero())
+	{
+		DrawVector(Torque * TorqueArrowScale, Color);
+	}
 }
 
 void UFliderMovementComponent::AddAngularAcceleration(const FVector& Acceleration) const
@@ -102,31 +143,44 @@ void UFliderMovementComponent::AddAngularAcceleration(const FVector& Acceleratio
 	}
 }
 
+void UFliderMovementComponent::AddControlInput(const FVector& Axis, float ActionValue, float Multiplier, float& PendingInput)
+{
+	if (CanControl())
+	{
+		const FVector Torque = Axis * ActionValue * Multiplier;
+		AddAngularAcceleration(Torque);
+		PendingControlTorque += Torque;
+		PendingInput += ActionValue;
+	}
+}
+
 void UFliderMovementComponent::Pitch(float ActionValue)
 {
-	AddAngularAcceleration(GetFlightRotation().GetRightVector() * ActionValue * PitchMultiplier);
+	AddControlInput(GetFlightRotation().GetRightVector(), ActionValue, PitchMultiplier, PendingPitch);
 }
 
 void UFliderMovementComponent::Roll(float ActionValue)
 {
-	AddAngularAcceleration(GetFlightRotation().GetForwardVector() * ActionValue * RollMultiplier);
+	AddControlInput(GetFlightRotation().GetForwardVector(), ActionValue, RollMultiplier, PendingRoll);
 }
 
 void UFliderMovementComponent::Yaw(float ActionValue)
 {
-	AddAngularAcceleration(GetFlightRotation().GetUpVector() * ActionValue * YawMultiplier);
+	AddControlInput(GetFlightRotation().GetUpVector(), ActionValue, YawMultiplier, PendingYaw);
 }
 
 void UFliderMovementComponent::ApplyThrottle(float ActionValue)
 {
-	if (!CanApplyForces())
+	if (!CanControl())
 	{
 		return;
 	}
 
 	ThrustLevel = FMath::Min(FMath::Clamp(ActionValue, 0.f, 1.f), ThrottleLimit);
 	bThrottleApplied = true;
-	AddTunedForce(GetFlightRotation().GetForwardVector() * Throttle * ThrustLevel);
+	const FVector ThrustForce = AddTunedForce(GetFlightRotation().GetForwardVector() * Throttle * ThrustLevel);
+	PendingThrustForce += ThrustForce;
+	DrawForce(ThrustForce, FColor::Red);
 	OnThrustApplied.Broadcast(ThrustLevel);
 }
 
@@ -137,18 +191,88 @@ void UFliderMovementComponent::SetThrottleLimit(float NewLimit)
 
 bool UFliderMovementComponent::CanApplyThrust() const
 {
-	return ThrottleLimit > 0.f && CanApplyForces();
+	return ThrottleLimit > 0.f && CanControl();
+}
+
+void UFliderMovementComponent::SetControlEnabled(bool bEnabled)
+{
+	bControlEnabled = bEnabled;
+	if (!bControlEnabled)
+	{
+		ThrustLevel = 0.f;
+	}
+}
+
+void UFliderMovementComponent::SetFlightEnabled(bool bEnabled)
+{
+	bFlightEnabled = bEnabled;
+	if (!bFlightEnabled)
+	{
+		ThrustLevel = 0.f;
+	}
+}
+
+void UFliderMovementComponent::ResetMotion()
+{
+	if (HasSimulatingTarget())
+	{
+		PhysicsTarget->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		PhysicsTarget->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+		if (FBodyInstance* Body = PhysicsTarget->GetBodyInstance())
+		{
+			// Input from earlier in this frame would still push it
+			Body->ClearForces();
+			Body->ClearTorques();
+		}
+	}
+
+	ThrustLevel = 0.f;
+	bThrottleApplied = false;
+	PendingThrustForce = PendingControlTorque = FVector::ZeroVector;
+	PendingPitch = PendingRoll = PendingYaw = 0.f;
+	AppliedPitch = AppliedRoll = AppliedYaw = 0.f;
+	LastThrustForce = LastLiftForce = LastDragForce = LastGravityForce = FVector::ZeroVector;
+	LastStabilityTorque = LastControlTorque = FVector::ZeroVector;
+
+	PreviousDeltaTime = 0.f;
+	GLoad = 1.f;
+}
+
+bool UFliderMovementComponent::IsAerodynamicsActive() const
+{
+	return GetSpeed() >= MinSpeedForAerodynamics;
+}
+
+void UFliderMovementComponent::UpdateGLoad(float DeltaTime)
+{
+	const FVector Velocity = GetFlightVelocity();
+	if (Gravity <= 0.f)
+	{
+		GLoad = 0.f;
+	}
+	else if (PreviousDeltaTime > 0.f)
+	{
+		// The velocity changed during the previous frame's physics step. A body that does not accelerate still carries
+		// its own weight, which is the 1 g of level flight.
+		const FVector Acceleration = (Velocity - PreviousVelocity) / PreviousDeltaTime;
+		const FVector Load = Acceleration + FVector::UpVector * Gravity;
+		const float MeasuredGLoad = FVector::DotProduct(Load, GetFlightRotation().GetUpVector()) / Gravity;
+		GLoad = FMath::FInterpTo(GLoad, MeasuredGLoad, DeltaTime, GLoadInterpSpeed);
+	}
+	PreviousVelocity = Velocity;
+	PreviousDeltaTime = DeltaTime;
 }
 
 void UFliderMovementComponent::ApplyGravity()
 {
 	// Gravity always points down (world). Weight grows with mass, so the acceleration is the same for every mass.
-	const FVector GravityForce = FVector::DownVector * Gravity;
-	AddAcceleration(GravityForce);
-
-	if (bDebugForces)
+	LastGravityForce = FVector::ZeroVector;
+	if (CanApplyForces())
 	{
-		DrawVector(GravityForce, FColor::Cyan);
+		const FVector Acceleration = FVector::DownVector * Gravity;
+		PhysicsTarget->AddForce(Acceleration, NAME_None, true);
+		LastGravityForce = Acceleration * PhysicsTarget->GetMass();
+		DrawForce(LastGravityForce, FColor::Cyan);
 	}
 }
 
@@ -160,6 +284,11 @@ FVector UFliderMovementComponent::GetFlightVelocity() const
 float UFliderMovementComponent::GetSpeed() const
 {
 	return GetFlightVelocity().Size();
+}
+
+float UFliderMovementComponent::GetVerticalSpeed() const
+{
+	return GetFlightVelocity().Z;
 }
 
 FQuat UFliderMovementComponent::GetFlightRotation() const
@@ -189,6 +318,7 @@ float UFliderMovementComponent::GetAngleOfAttack() const
 
 void UFliderMovementComponent::ApplyLift()
 {
+	LastLiftForce = FVector::ZeroVector;
 	if (GetSpeed() < MinSpeedForAerodynamics) // No lift at low speeds
 	{
 		return;
@@ -207,16 +337,13 @@ void UFliderMovementComponent::ApplyLift()
 	const float LiftCoefficient = FMath::Clamp(FMath::Sin(GetAngleOfAttack() * 2.f), -0.5f, 1.5f); // TODO - Fix magic numbers
 
 	// Lift acts perpendicular to the wings (along the plane's up vector)
-	const FVector Lift = AddTunedForce(FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient);
-
-	if (bDebugForces)
-	{
-		DrawVector(Lift, FColor::Green);
-	}
+	LastLiftForce = AddTunedForce(FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient);
+	DrawForce(LastLiftForce, FColor::Green);
 }
 
 void UFliderMovementComponent::ApplyDrag()
 {
+	LastDragForce = FVector::ZeroVector;
 	const float Speed = GetSpeed();
 	if (Speed < MinSpeedForAerodynamics) // No drag at low speeds
 	{
@@ -226,16 +353,13 @@ void UFliderMovementComponent::ApplyDrag()
 	// NOTE: Drag grows with the square of the speed. It is more realistic and slows the object at high speeds, although
 	//		 it can feel floaty. Linear drag lets the object gain more momentum (which can be fun), although it can gain
 	//		 too much speed and go out of control.
-	const FVector Drag = AddTunedForce(-GetFlightVelocity().GetSafeNormal() * Speed * Speed * DragCoefficient);
-
-	if (bDebugForces)
-	{
-		DrawVector(Drag, FColor::Purple);
-	}
+	LastDragForce = AddTunedForce(-GetFlightVelocity().GetSafeNormal() * Speed * Speed * DragCoefficient);
+	DrawForce(LastDragForce, FColor::Purple);
 }
 
 void UFliderMovementComponent::ApplyAerodynamicStability()
 {
+	LastStabilityTorque = FVector::ZeroVector;
 	const float Speed = GetSpeed();
 	if (Speed < MinSpeedForAerodynamics) // No stability torque at low speeds
 	{
@@ -255,12 +379,11 @@ void UFliderMovementComponent::ApplyAerodynamicStability()
 	// Torque strength increases with speed and angle
 	// NOTE: Use squared speed for more aggressive correction at high speeds
 	const float Angle = FMath::Acos(FMath::Clamp(FVector::DotProduct(Forward, VelocityNorm), -1.f, 1.f));
-	const FVector StabilityTorque = RotationAxis.GetSafeNormal() * Angle * Speed * StabilityMultiplier;
-	AddAngularAcceleration(StabilityTorque);
-
-	if (bDebugForces)
+	if (CanApplyForces())
 	{
-		DrawVector(StabilityTorque, FColor::Orange);
+		LastStabilityTorque = RotationAxis.GetSafeNormal() * Angle * Speed * StabilityMultiplier;
+		AddAngularAcceleration(LastStabilityTorque);
+		DrawTorque(LastStabilityTorque, FColor::Orange);
 	}
 }
 

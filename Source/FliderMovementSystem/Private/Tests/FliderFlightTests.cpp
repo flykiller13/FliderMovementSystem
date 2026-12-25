@@ -122,6 +122,17 @@ namespace FliderFlightTests
 		return LoadObject<UStaticMesh>(nullptr, TEXT("/FliderMovementSystem/SM_Flider_V2.SM_Flider_V2"));
 	}
 
+	/** The demo pawn's component with only the forces a test switches on, so its velocity stays what the test sets. */
+	UFliderMovementComponent* SpawnWithoutForces(FFlightWorld& World)
+	{
+		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>()->FlightMovement;
+		Movement->Gravity = 0.f;
+		Movement->LiftMultiplier = 0.f;
+		Movement->DragCoefficient = 0.f;
+		Movement->StabilityMultiplier = 0.f;
+		return Movement;
+	}
+
 	/** A mesh modelled with its nose along +Y, turned so the nose points along world X. */
 	void SetUpSidewaysMesh(UStaticMeshComponent& Mesh)
 	{
@@ -358,6 +369,138 @@ bool FFliderPhysicsTargetTest::RunTest(const FString& Parameters)
 
 	Pawn->FlightMovement->SetPhysicsTarget(nullptr);
 	TestTrue("Null goes back to the root", Pawn->FlightMovement->GetPhysicsTarget() == Pawn->FliderMesh);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderControlTest, "FliderMovementSystem.State.ControlFlightAndReset", FliderFlightTests::Flags)
+bool FFliderControlTest::RunTest(const FString& Parameters)
+{
+	FliderFlightTests::FFlightWorld World;
+	UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>()->FlightMovement;
+	UPrimitiveComponent* Body = Movement->GetPhysicsTarget();
+	Movement->StabilityMultiplier = 0.f; // Falling would turn the nose down
+	auto PushEverything = [Movement]
+	{
+		Movement->ApplyThrottle(1.f);
+		Movement->Pitch(1.f);
+		Movement->Roll(-1.f);
+		Movement->Yaw(0.5f);
+	};
+	auto PlayWithInput = [&](int32 Frames)
+	{
+		for (int32 i = 0; i < Frames; ++i)
+		{
+			PushEverything();
+			World.Tick();
+		}
+	};
+
+	Movement->SetControlEnabled(false);
+	PlayWithInput(30);
+	TestTrue("Without control it still falls", Movement->GetVerticalSpeed() < -100.f);
+	TestEqual("Without control it does not turn", Body->GetPhysicsAngularVelocityInDegrees(), FVector::ZeroVector, 0.01f);
+	TestEqual("Without control there is no thrust", Movement->GetFlightVelocity().X, 0.0, 0.01);
+	TestEqual("Thrust level is 0", Movement->GetThrustLevel(), 0.f);
+	TestTrue("Fast enough for aerodynamics", Movement->IsAerodynamicsActive());
+	TestFalse("Thrust cannot be applied", Movement->CanApplyThrust());
+	TestEqual("Applied pitch is 0", Movement->GetAppliedPitch(), 0.f);
+
+	Movement->SetControlEnabled(true);
+	PlayWithInput(5);
+	TestTrue("With control it turns and flies", Body->GetPhysicsAngularVelocityInDegrees().Size() > 1.0 && Movement->GetFlightVelocity().X > 100.0);
+	TestEqual("Applied pitch", Movement->GetAppliedPitch(), 1.f);
+	TestEqual("Applied roll", Movement->GetAppliedRoll(), -1.f);
+	TestEqual("Applied yaw", Movement->GetAppliedYaw(), 0.5f);
+	Movement->Pitch(3.f);
+	World.Tick();
+	TestEqual("Applied pitch is what was used, not clamped", Movement->GetAppliedPitch(), 3.f);
+	TestEqual("Control torque matches the applied pitch", static_cast<float>(Movement->GetLastControlTorque().Size()), 3.f * Movement->PitchMultiplier, 0.01f);
+	TestEqual("Applied roll ends with the input", Movement->GetAppliedRoll(), 0.f);
+
+	Movement->SetFlightEnabled(false);
+	const FVector Drift = Movement->GetFlightVelocity();
+	PlayWithInput(30);
+	TestEqual("Without flight the velocity stays", Movement->GetFlightVelocity(), Drift, 0.1f);
+
+	// Input given in the same frame as the reset must not survive it either.
+	Movement->SetFlightEnabled(true);
+	PushEverything();
+	Movement->ResetMotion();
+	Movement->SetFlightEnabled(false);
+	const FVector Location = Body->GetComponentLocation();
+	World.Tick(30);
+	TestEqual("Reset leaves no speed", Movement->GetFlightVelocity(), FVector::ZeroVector, 0.01f);
+	TestFalse("Too slow for aerodynamics at rest", Movement->IsAerodynamicsActive());
+	TestEqual("Reset leaves no spin", Body->GetPhysicsAngularVelocityInDegrees(), FVector::ZeroVector, 0.01f);
+	TestEqual("Reset leaves it in place", Body->GetComponentLocation(), Location, 0.01f);
+	TestEqual("Reset clears the thrust readout", Movement->GetLastThrustForce(), FVector::ZeroVector);
+
+	Movement->SetFlightEnabled(true);
+	World.Tick(30);
+	TestTrue("It falls again after the reset", Movement->GetVerticalSpeed() < -100.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderReadoutsTest, "FliderMovementSystem.Readouts.MatchTheMotion", FliderFlightTests::Flags)
+bool FFliderReadoutsTest::RunTest(const FString& Parameters)
+{
+	{
+		// The readouts together have to explain what the body did, for a mass other than the tuning mass.
+		FliderFlightTests::FFlightWorld World;
+		UFliderMovementComponent* Movement = World.GetTestWorld()->SpawnActor<AFliderDemoPawn>()->FlightMovement;
+		UPrimitiveComponent* Body = Movement->GetPhysicsTarget();
+		Body->SetMassOverrideInKg(NAME_None, 250.f);
+		const FVector Start(1500.f, 0.f, -300.f);
+		Body->SetPhysicsLinearVelocity(Start);
+		Movement->ApplyThrottle(0.5f);
+		Movement->Pitch(1.f);
+		World.Tick();
+
+		const FVector Total = Movement->GetLastThrustForce() + Movement->GetLastLiftForce() + Movement->GetLastDragForce() + Movement->GetLastGravityForce();
+		const FVector Moved = (Movement->GetFlightVelocity() - Start) / FliderFlightTests::StepTime;
+		TestEqual("Forces divided by mass give the acceleration", Total / 250.0, Moved, 5.f);
+		TestTrue("Thrust points forward", Movement->GetLastThrustForce().X > 0.0);
+		TestTrue("Lift points up", Movement->GetLastLiftForce().Z > 0.0);
+		TestTrue("Drag points back", Movement->GetLastDragForce().X < 0.0);
+		TestEqual("Gravity is the weight", Movement->GetLastGravityForce(), FVector(0.f, 0.f, -980.f * 250.f), 10.f);
+		TestEqual("Control torque is the pitch strength", Movement->GetLastControlTorque(), FVector(0.f, Movement->PitchMultiplier, 0.f), 0.01f);
+		TestTrue("Stability turns the nose down to the direction of travel", Movement->GetLastStabilityTorque().Y > 0.0);
+
+		World.Tick();
+		TestEqual("Thrust readout ends with the input", Movement->GetLastThrustForce(), FVector::ZeroVector);
+		TestEqual("Control readout ends with the input", Movement->GetLastControlTorque(), FVector::ZeroVector);
+	}
+
+	// Load factor: gravity is the only force of the component here, and the test adds the lift.
+	auto MeasureGLoad = [](float LiftInG)
+	{
+		FliderFlightTests::FFlightWorld World;
+		UFliderMovementComponent* Movement = FliderFlightTests::SpawnWithoutForces(World);
+		Movement->Gravity = 500.f; // Not the engine's, to see that the component's own value counts as 1 g
+		for (int32 i = 0; i < 120; ++i)
+		{
+			Movement->GetPhysicsTarget()->AddForce(FVector::UpVector * 500.f * LiftInG, NAME_None, true);
+			World.Tick();
+		}
+		return Movement->GetGLoad();
+	};
+	TestEqual("Free fall is 0 g", MeasureGLoad(0.f), 0.f, 0.02f);
+	TestEqual("Level flight is 1 g", MeasureGLoad(1.f), 1.f, 0.02f);
+	TestEqual("Pulling up with twice the lift is 2 g", MeasureGLoad(2.f), 2.f, 0.02f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderBlueprintAccessTest, "FliderMovementSystem.Blueprint.StateIsReadable", FliderFlightTests::Flags)
+bool FFliderBlueprintAccessTest::RunTest(const FString& Parameters)
+{
+	for (const TCHAR* Name : {TEXT("IsAerodynamicsActive"), TEXT("IsControlEnabled"), TEXT("IsFlightEnabled"),
+		TEXT("GetLastThrustForce"), TEXT("GetLastLiftForce"), TEXT("GetLastDragForce"), TEXT("GetLastGravityForce"),
+		TEXT("GetLastStabilityTorque"), TEXT("GetLastControlTorque"), TEXT("GetAppliedPitch"), TEXT("GetAppliedRoll"),
+		TEXT("GetAppliedYaw"), TEXT("GetVerticalSpeed"), TEXT("GetGLoad")})
+	{
+		const UFunction* Function = UFliderMovementComponent::StaticClass()->FindFunctionByName(Name);
+		TestTrue(FString::Printf(TEXT("%s is a pure Blueprint function"), Name), Function && Function->HasAllFunctionFlags(FUNC_BlueprintCallable | FUNC_BlueprintPure));
+	}
 	return true;
 }
 

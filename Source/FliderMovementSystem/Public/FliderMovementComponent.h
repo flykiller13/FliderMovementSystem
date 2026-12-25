@@ -67,12 +67,82 @@ public:
 	UFUNCTION(BlueprintPure, Category="Flider|Thrust")
 	float GetThrottleLimit() const { return ThrottleLimit; }
 
-	/** False when there is no simulating target or the throttle limit is 0. */
+	/** False when there is no simulating target, the throttle limit is 0, or control or flight is disabled. */
 	UFUNCTION(BlueprintPure, Category="Flider|Thrust")
 	bool CanApplyThrust() const;
 
 	UPROPERTY(BlueprintAssignable, Category="Flider|Thrust")
 	FFliderThrustAppliedSignature OnThrustApplied;
+
+	/** Whether the target is fast enough for lift, drag and stability (MinSpeedForAerodynamics). */
+	UFUNCTION(BlueprintPure, Category="Flider")
+	bool IsAerodynamicsActive() const;
+
+	/**
+	 * Turns the player's control on or off, for example for an intro, death or a cutscene. While off, Pitch, Roll, Yaw
+	 * and ApplyThrottle do nothing. Gravity, lift, drag and stability keep acting.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Flider|State")
+	void SetControlEnabled(bool bEnabled);
+
+	UFUNCTION(BlueprintPure, Category="Flider|State")
+	bool IsControlEnabled() const { return bControlEnabled; }
+
+	/**
+	 * Suspends every force of this component, gravity and control included. The body keeps its velocity, so it drifts
+	 * on in a straight line. The component's tick keeps running.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Flider|State")
+	void SetFlightEnabled(bool bEnabled);
+
+	UFUNCTION(BlueprintPure, Category="Flider|State")
+	bool IsFlightEnabled() const { return bFlightEnabled; }
+
+	/**
+	 * Brings the physics target to rest and clears what the component remembers of its flight: thrust, readouts and
+	 * G-load. Use it to respawn, after moving the target. Tuning, the throttle limit and the control and flight
+	 * switches stay as they are, so gravity pulls the plane down again right after, unless flight is disabled.
+	 */
+	UFUNCTION(BlueprintCallable, Category="Flider|State")
+	void ResetMotion();
+
+	// The input that acted in the last tick, exactly as it was used. Input is not clamped: a value past 1 turns the plane
+	// faster, and is returned as it is. Zero while control is disabled.
+
+	UFUNCTION(BlueprintPure, Category="Flider|Input")
+	float GetAppliedPitch() const { return AppliedPitch; }
+
+	UFUNCTION(BlueprintPure, Category="Flider|Input")
+	float GetAppliedRoll() const { return AppliedRoll; }
+
+	UFUNCTION(BlueprintPure, Category="Flider|Input")
+	float GetAppliedYaw() const { return AppliedYaw; }
+
+	// What the component applied in its last tick, in world space. Zero for anything that did not act.
+
+	/** Thrust in the last tick, as a force (kg cm/s^2). Divide by the target's mass for its acceleration. */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastThrustForce() const { return LastThrustForce; }
+
+	/** Lift in the last tick, as a force (kg cm/s^2). */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastLiftForce() const { return LastLiftForce; }
+
+	/** Drag in the last tick, as a force (kg cm/s^2). */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastDragForce() const { return LastDragForce; }
+
+	/** Gravity in the last tick, as a force (kg cm/s^2): the target's weight. */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastGravityForce() const { return LastGravityForce; }
+
+	/** Stability in the last tick, as angular acceleration (rad/s^2) around the vector. Turning ignores mass. */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastStabilityTorque() const { return LastStabilityTorque; }
+
+	/** Pitch, roll and yaw input together in the last tick, as angular acceleration (rad/s^2) around the vector. */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastControlTorque() const { return LastControlTorque; }
 
 	// The forces below are applied by the component's tick. They are public for debugging: turn the tick off to apply
 	// them one at a time.
@@ -100,6 +170,17 @@ public:
 	/** Speed of the physics target. */
 	UFUNCTION(BlueprintPure, Category="Flider")
 	float GetSpeed() const;
+
+	/** How fast the physics target climbs in cm/s. Negative when it sinks. */
+	UFUNCTION(BlueprintPure, Category="Flider")
+	float GetVerticalSpeed() const;
+
+	/**
+	 * Load along the plane's up axis in g, slightly smoothed: 1 in level flight, 0 in free fall, more when pulling up.
+	 * One g is the component's own Gravity. 0 when Gravity is 0.
+	 */
+	UFUNCTION(BlueprintPure, Category="Flider")
+	float GetGLoad() const { return GLoad; }
 
 	/** Signed angle in radians between the nose and the velocity, in the pitch plane. */
 	UFUNCTION(BlueprintPure, Category="Flider")
@@ -167,21 +248,63 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Physics", meta=(EditCondition="bConfigurePhysicsTarget", ClampMin="0"))
 	float AngularDamping = 2.f;
 
-	/** Draws the forces as arrows, as long as the acceleration they give. */
+	/**
+	 * Draws the forces as arrows, as long as the acceleration they give: thrust red, lift green, drag purple, gravity
+	 * cyan. Also the velocity in yellow, and the turning axes of stability (orange) and input (white), enlarged.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug")
 	bool bDebugForces = false;
 
 private:
+	bool HasSimulatingTarget() const;
 	bool CanApplyForces() const;
-	void AddAcceleration(const FVector& Acceleration) const;
+	bool CanControl() const;
 
-	/** Adds the force that gives a 100 kg body this acceleration. Returns what the target gets with its own mass. */
+	/** Adds the force that gives a 100 kg body this acceleration, and returns the force. */
 	FVector AddTunedForce(const FVector& AccelerationAt100Kg) const;
+
+	/** Draws a force as the acceleration it gives the target, so arrows compare whatever the mass is. */
+	void DrawForce(const FVector& Force, const FColor& Color) const;
+
+	/** Draws a turning axis, enlarged to be visible next to the forces. */
+	void DrawTorque(const FVector& Torque, const FColor& Color) const;
 
 	void AddAngularAcceleration(const FVector& Acceleration) const;
 
+	/** Turns the plane around an axis for one of the inputs and keeps track of it for the readouts. */
+	void AddControlInput(const FVector& Axis, float ActionValue, float Multiplier, float& PendingInput);
+
+	void UpdateGLoad(float DeltaTime);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> PhysicsTarget;
+
+	// Input since the last tick. The tick moves it to the readouts.
+	FVector PendingThrustForce = FVector::ZeroVector;
+	FVector PendingControlTorque = FVector::ZeroVector;
+	float PendingPitch = 0.f;
+	float PendingRoll = 0.f;
+	float PendingYaw = 0.f;
+
+	float AppliedPitch = 0.f;
+	float AppliedRoll = 0.f;
+	float AppliedYaw = 0.f;
+
+	FVector LastThrustForce = FVector::ZeroVector;
+	FVector LastLiftForce = FVector::ZeroVector;
+	FVector LastDragForce = FVector::ZeroVector;
+	FVector LastGravityForce = FVector::ZeroVector;
+	FVector LastStabilityTorque = FVector::ZeroVector;
+	FVector LastControlTorque = FVector::ZeroVector;
+
+	float GLoad = 1.f;
+
+	/** Velocity and frame time of the last tick, to measure acceleration. No frame time means there is no last tick. */
+	FVector PreviousVelocity = FVector::ZeroVector;
+	float PreviousDeltaTime = 0.f;
+
+	bool bControlEnabled = true;
+	bool bFlightEnabled = true;
 
 	float ThrottleLimit = 1.f;
 	float ThrustLevel = 0.f;
