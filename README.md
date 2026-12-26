@@ -6,8 +6,6 @@ A physics-based flight movement system plugin for Unreal Engine 5.
 
 FliderMovementSystem is a physics-based flight plugin. `UFliderMovementComponent` adds thrust, lift, drag, gravity, stability and turning to any actor with a physics body.
 
-## Features
-
 - **Reusable movement component:** add flight to any pawn or actor with a physics body, no base class needed
 - **Tunable forces:** gravity, lift, drag, stability and turning strengths are properties on the component
 - **Flight state API:** read thrust, forces, G-load and vertical speed, and cut control or flight, from C++ and Blueprint
@@ -19,11 +17,7 @@ FliderMovementSystem is a physics-based flight plugin. `UFliderMovementComponent
 1. Download or clone the FliderMovementSystem plugin
 2. Copy the `FliderMovementSystem` folder to your project's `Plugins` directory
     - If the `Plugins` folder doesn't exist in your project root, create it
-3. Open your Unreal Engine project
-4. Go to **Edit > Plugins**
-5. Search for "FliderMovementSystem" in the plugins list
-6. Check the box to enable the plugin
-7. Restart the Unreal Engine Editor when prompted
+3. Open your project. The plugin comes as source code, so Unreal has to compile it, which needs Visual Studio with the C++ tools. If Unreal asks to build the missing modules, accept.
 
 ## Getting Started
 
@@ -69,7 +63,7 @@ All of this can be read and used from Blueprint.
 - The tuning values are made for a 100 kg body, the mass of the demo pawn. At 100 kg `Throttle` is the plane's acceleration in cm/s²; at 200 kg the plane gets half. To fly a 200 kg body the same way, double `Throttle`, `LiftMultiplier` and `DragCoefficient`. If you do not set a mass, Unreal calculates one from the body's size.
 - The component turns off engine gravity and linear damping on the body and sets its angular damping. Turn off `bConfigurePhysicsTarget` to manage these yourself.
 - The body's X axis is taken as the nose. If your mesh points another way, set `FlightAxesOffset`, for example a yaw of 90 for a nose along +Y.
-- A mesh needs simple collision to be the physics body. `SM_Flider` has it, covering the nose and wings, and its nose is along X. It is `SM_Flider_V2` at the size and direction the pawn uses. `SM_Flider_V3` has no simple collision.
+- A mesh needs simple collision to be the physics body. `SM_Flider`, the demo pawn's mesh, has it, covering the nose and wings, and its nose is along X.
 
 ### Demo
 
@@ -77,7 +71,9 @@ Enable "Show Plugin Content" in the Content Browser settings, open `FliderMoveme
 
 | Input | Action |
 | --- | --- |
-| Left or right mouse button, mouse wheel | Thrust |
+| Left mouse button | More thrust |
+| Right mouse button | Less thrust |
+| Mouse wheel | More or less thrust |
 | W, S | Pitch |
 | A, D | Roll |
 | Q, E | Yaw |
@@ -87,12 +83,14 @@ Enable "Show Plugin Content" in the Content Browser settings, open `FliderMoveme
 | R | Restart |
 | Esc | Exit |
 
+The demo starts at 20% thrust.
+
 - The HUD (`BPW_FliderDemoHUD`) shows speed, thrust, climb and load, and lets you change gravity, lift, drag, maximum throttle and the length of the force arrows while flying.
 - `BP_FliderDemoPlayerController` holds the demo's own keys, the input mode and the HUD. The flying keys are on the pawn.
 - `BP_FliderDemoGameMode` only sets the pawn and the controller. The map selects it in its World Settings, so your project's own game mode is not affected.
 - `AFliderDemoPawn` and its Blueprint `BP_FliderDemoPawn` are an example: the plane's mesh as the physics body, the component, a camera and input. In your game, add the component to your own pawn instead.
 
-### Upgrading from 1.0
+### Upgrading from an earlier version
 
 `AFliderPawn` is now `AFliderDemoPawn`, and `BP_Flider` is now `Demo/BP_FliderDemoPawn`. Blueprints that use them are redirected; C++ code has to use the new name and include `FliderDemoPawn.h`.
 
@@ -114,9 +112,10 @@ For questions, issues, or support:
 ## Technical Details
 
 - **Engine Compatibility**: Unreal Engine 5.9+
-- **Plugin Version**: 1.0
-- **Category**: Simulation
-- **Module Type**: Runtime
+
+## License
+
+Released under the [MIT License](LICENSE).
 
 ---
 
