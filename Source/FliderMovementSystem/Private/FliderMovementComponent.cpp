@@ -1,6 +1,8 @@
 #include "FliderMovementComponent.h"
 
 #include "Components/PrimitiveComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -14,8 +16,8 @@ namespace
 	/** How fast the G-load reading follows the measured one, per second. */
 	constexpr float GLoadInterpSpeed = 10.f;
 
-	/** Length in cm of the debug arrow for 1 rad/s^2 of turning. */
-	constexpr float TorqueArrowScale = 100.f;
+	/** Stands in for the weight when Gravity is 0 or less, so the force arrows keep a usable scale. */
+	constexpr float EarthGravity = 980.f;
 }
 
 UFliderMovementComponent::UFliderMovementComponent()
@@ -87,7 +89,8 @@ void UFliderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 
 	if (bDebugForces)
 	{
-		DrawVector(GetFlightVelocity(), FColor::Yellow);
+		const FVector Velocity = GetFlightVelocity();
+		DrawArrow(Velocity * 0.01f * DebugVelocityArrowScale, FColor::Yellow, FString::Printf(TEXT("%.0f cm/s"), Velocity.Size()));
 	}
 }
 
@@ -123,16 +126,46 @@ void UFliderMovementComponent::DrawForce(const FVector& Force, const FColor& Col
 {
 	if (bDebugForces && CanApplyForces())
 	{
-		DrawVector(Force / PhysicsTarget->GetMass(), Color);
+		// Measured against the weight, so the arrows compare with each other and mean the same for every mass
+		const float ArrowLengthPerForce = DebugWeightArrowLength / (PhysicsTarget->GetMass() * (Gravity > 0.f ? Gravity : EarthGravity));
+		DrawArrow(Force * ArrowLengthPerForce, Color, FString::Printf(TEXT("%.0f N"), Force.Size() * 0.01f)); // 1 N is 100 kg cm/s^2
 	}
 }
 
 void UFliderMovementComponent::DrawTorque(const FVector& Torque, const FColor& Color) const
 {
-	if (bDebugForces && !Torque.IsNearlyZero())
+	if (bDebugForces)
 	{
-		DrawVector(Torque * TorqueArrowScale, Color);
+		DrawArrow(Torque * DebugTurnArrowScale, Color, FString::Printf(TEXT("%.2f rad/s2"), Torque.Size()));
 	}
+}
+
+void UFliderMovementComponent::DrawArrow(const FVector& Arrow, const FColor& Color, const FString& Label) const
+{
+	if (!PhysicsTarget || Arrow.IsNearlyZero())
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	const FVector Start = PhysicsTarget->GetComponentLocation();
+	const FVector Direction = Arrow.GetSafeNormal();
+	const float Length = Arrow.Size();
+	const float DrawnLength = FMath::Min(Length, DebugMaxArrowLength);
+	const FVector End = Start + Direction * DrawnLength;
+	const float HeadSize = FMath::Min(DrawnLength * 0.3f, 20.f);
+	constexpr float Thickness = 2.f;
+
+	// In front of everything, or the short ones would be hidden inside the plane
+	FVector HeadStart = Start;
+	if (Length > DebugMaxArrowLength)
+	{
+		// Leave a gap before the head to show that the arrow is cut off
+		HeadStart = Start + Direction * DrawnLength * 0.9f;
+		DrawDebugLine(World, Start, Start + Direction * DrawnLength * 0.8f, Color, false, 0.f, SDPG_Foreground, Thickness);
+	}
+	DrawDebugDirectionalArrow(World, HeadStart, End, HeadSize, Color, false, 0.f, SDPG_Foreground, Thickness);
+	DrawDebugString(World, End, Length > DebugMaxArrowLength ? Label + TEXT(" (cut off)") : Label, nullptr, Color, 0.f, true);
 }
 
 void UFliderMovementComponent::AddAngularAcceleration(const FVector& Acceleration) const

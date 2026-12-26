@@ -260,11 +260,31 @@ public:
 	float AngularDamping = 2.f;
 
 	/**
-	 * Draws the forces as arrows, as long as the acceleration they give: thrust red, lift green, drag purple, gravity
-	 * cyan. Also the velocity in yellow, and the turning axes of stability (orange) and input (white), enlarged.
+	 * Draws the forces as arrows with their size in newtons: thrust red, lift green, drag purple, gravity cyan. Also
+	 * the velocity in yellow, and the turning axes of stability (orange) and input (white). The numbers need a HUD
+	 * actor, which every game mode has by default.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug")
 	bool bDebugForces = false;
+
+	/**
+	 * Length in cm of the arrow for the plane's own weight. All forces share this scale: lift as long as this arrow
+	 * carries the plane, and thrust twice as long is twice its weight.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug", meta=(ClampMin="0"))
+	float DebugWeightArrowLength = 50.f;
+
+	/** Length in cm of the velocity arrow for each m/s. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug", meta=(ClampMin="0"))
+	float DebugVelocityArrowScale = 10.f;
+
+	/** Length in cm of the turning arrows (stability and input) for each rad/s^2. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug", meta=(ClampMin="0"))
+	float DebugTurnArrowScale = 50.f;
+
+	/** Arrows longer than this (cm) are cut off, with a gap before the head. Their number stays the real one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Debug", meta=(ClampMin="1"))
+	float DebugMaxArrowLength = 550.f;
 
 private:
 	bool HasSimulatingTarget() const;
@@ -274,11 +294,14 @@ private:
 	/** Adds the force that gives a 100 kg body this acceleration, and returns the force. */
 	FVector AddTunedForce(const FVector& AccelerationAt100Kg) const;
 
-	/** Draws a force as the acceleration it gives the target, so arrows compare whatever the mass is. */
+	/** Draws a force, scaled against the target's weight. */
 	void DrawForce(const FVector& Force, const FColor& Color) const;
 
-	/** Draws a turning axis, enlarged to be visible next to the forces. */
+	/** Draws a turning axis. */
 	void DrawTorque(const FVector& Torque, const FColor& Color) const;
+
+	/** Draws an arrow of this length (cm) from the target with a label at its tip, cut off at DebugMaxArrowLength. */
+	void DrawArrow(const FVector& Arrow, const FColor& Color, const FString& Label) const;
 
 	void AddAngularAcceleration(const FVector& Acceleration) const;
 

@@ -59,7 +59,10 @@ All of this can be read and used from Blueprint.
 - **Flight data:** `IsAerodynamicsActive` (fast enough for lift, drag and stability, see `MinSpeedForAerodynamics`), `GetVerticalSpeed` (cm/s, up is positive) and `GetGLoad` (1 in level flight, 0 in free fall, measured against the component's `Gravity`).
 - **Control:** `SetControlEnabled(false)` ignores input while the plane keeps falling and gliding, for an intro, death or a cutscene. `SetFlightEnabled(false)` suspends all of the component's forces.
 - **Respawn:** move the body, then call `ResetMotion` to bring it to rest and clear its flight state.
-- **Debugging:** `bDebugForces` draws arrows for thrust (red), lift (green), drag (purple), gravity (cyan), velocity (yellow), and the turning axes of stability (orange) and input (white).
+- **Debugging:** `bDebugForces` draws arrows for thrust (red), lift (green), drag (purple), gravity (cyan), velocity (yellow), and the turning axes of stability (orange) and input (white), each with its real value.
+  - All forces share one scale, measured against the plane's weight: `DebugWeightArrowLength` is the length of the weight arrow (50 cm by default). Lift as long as the weight arrow carries the plane.
+  - Velocity and turning have their own scales, `DebugVelocityArrowScale` and `DebugTurnArrowScale`.
+  - Arrows longer than `DebugMaxArrowLength` are cut off, with a gap before the head. Their number stays the real one.
 
 ### Physics body
 
@@ -86,7 +89,7 @@ Enable "Show Plugin Content" in the Content Browser settings, open `FliderMoveme
 | R | Restart |
 | Esc | Exit |
 
-- The HUD (`BPW_FliderDemoHUD`) shows speed, thrust, climb and load, and lets you change gravity, lift, drag and maximum throttle while flying.
+- The HUD (`BPW_FliderDemoHUD`) shows speed, thrust, climb and load, and lets you change gravity, lift, drag, maximum throttle and the length of the force arrows while flying.
 - `BP_FliderDemoPlayerController` holds the demo's own keys, the input mode and the HUD. The flying keys are on the pawn.
 - `BP_FliderDemoGameMode` only sets the pawn and the controller. The map selects it in its World Settings, so your project's own game mode is not affected.
 - `AFliderDemoPawn` and its Blueprint `BP_FliderDemoPawn` are an example: the plane's mesh as the physics body, the component, a camera and input. In your game, add the component to your own pawn instead.
