@@ -32,12 +32,12 @@ It is its own git repository and is developed inside a host project's
   features do nothing until they are used.
 - **Fix it, never disable it.** Don't stub out, comment out, skip or weaken a
   feature or test to get a build or a result through.
-- **No workarounds for speed.** Follow standard Unreal and C++ practice. If
-  the correct way is blocked, say so instead of hacking around it.
+- **Follow Unreal's standards.** Use standard Unreal and C++ practice, with no
+  workarounds for speed. Clean structure matters more than speed or features.
+  If the correct way is blocked, say so instead of hacking around it. Comment
+  anything unclear or outside standard practice.
 - **Proof, not "done".** Back every claim with a test result, a log or a
   screenshot, and say what you did not test.
-- **Follow Unreal's standards.** Clean structure matters more than speed or
-  features. Comment anything unclear or outside standard practice.
 - **One task per thread.** Closed threads stay closed; new work gets a new
   thread.
 - **One driver at a time.** Only one session drives the editor or a build at a
@@ -93,10 +93,12 @@ Unsaved assets make the editor show a prompt that blocks the user.
   first, and warn the user before closing it.
 - If the host project has its own agent instructions or build scripts, follow
   them for building and for using the editor.
-- Run all `FliderMovementSystem.*` automation tests before each commit, after
-  the last change. For plugin work run only these, not the host project's
-  tests, even if its instructions ask for all tests. In the editor: Tools >
-  Session Frontend > Automation. With the editor closed (command untested):
+- Run all `FliderMovementSystem.*` automation tests before each commit that
+  changes code, config or content, after the last change. Commits that only
+  change docs don't need them. For plugin work run only these, not the host
+  project's tests, even if its instructions ask for all tests. In the editor:
+  Tools > Session Frontend > Automation. With the editor closed (command
+  untested):
 
 ```
 "<engine>\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<host>.uproject" -ExecCmds="Automation RunTests FliderMovementSystem; Quit" -unattended -nopause -NullRHI -nosound -TestExit="Automation Test Queue Empty" -log
