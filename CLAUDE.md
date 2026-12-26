@@ -77,6 +77,8 @@ own comment in the header. Describe user-facing ones in `README.md`.
   `BP_FliderDemoPawn` (camera and flying keys), `BP_FliderDemoPlayerController`
   (the demo's other keys, mouse cursor toggle, HUD), `BPW_FliderDemoHUD`, and the
   demo's own input assets and materials.
+- `Content/Tests/BP_FliderTestPawn`: a pawn based directly on `APawn`, for the
+  test that reads the getters from Blueprint.
 - `Content/Input/`: input actions and `IMC_Flider`.
 - `Content/`: `SM_Flider` is the pawn's mesh, with simple collision.
   `SM_Flider_V2` is its original, `SM_Flider_V3` has no simple collision.
