@@ -4,17 +4,15 @@ A physics-based flight movement system plugin for Unreal Engine 5.
 
 ## Overview
 
-FliderMovementSystem is a simulation plugin that provides realistic flight mechanics for Unreal Engine projects. The system is designed to create dynamic and engaging flying experiences with physics-based movement.
+FliderMovementSystem is a physics-based flight plugin. `UFliderMovementComponent` adds thrust, lift, drag, gravity, stability and turning to any actor with a physics body.
 
 ## Features
 
-The Flider system includes:
-
-- **Reusable Movement Component** - Add flight to any pawn or actor with a physics body
-- **Physics-Based Flight Mechanics** - Realistic flight simulation with natural movement dynamics
-- **Customizable Flight Parameters** - Adjust forces, and control characteristics to suit your needs
-- **Blueprint-Ready** - Easy to integrate with existing Unreal Engine projects
-- **Demo Map Included** - `L_FliderDemo`, ready to play, with a pre-configured pawn (`BP_FliderDemoPawn`) and cubes to fly into
+- **Reusable movement component:** add flight to any pawn or actor with a physics body, no base class needed
+- **Tunable forces:** gravity, lift, drag, stability and turning strengths are properties on the component
+- **Flight state API:** read thrust, forces, G-load and vertical speed, and cut control or flight, from C++ and Blueprint
+- **Force arrows:** `bDebugForces` draws every force with its real value
+- **Demo map:** `L_FliderDemo`, ready to play, with a pre-configured pawn (`BP_FliderDemoPawn`) and cubes to fly into
 
 ## Installation
 
@@ -119,9 +117,6 @@ For questions, issues, or support:
 - **Plugin Version**: 1.0
 - **Category**: Simulation
 - **Module Type**: Runtime
-
-## License
-
 
 ---
 

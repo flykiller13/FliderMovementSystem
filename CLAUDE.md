@@ -96,8 +96,7 @@ Unsaved assets make the editor show a prompt that blocks the user.
 - Run all `FliderMovementSystem.*` automation tests before each commit, after
   the last change. For plugin work run only these, not the host project's
   tests, even if its instructions ask for all tests. In the editor: Tools >
-  Session Frontend > Automation. With the editor closed (this command has not
-  been run yet; once it works, remove this note):
+  Session Frontend > Automation. With the editor closed (command untested):
 
 ```
 "<engine>\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<host>.uproject" -ExecCmds="Automation RunTests FliderMovementSystem; Quit" -unattended -nopause -NullRHI -nosound -TestExit="Automation Test Queue Empty" -log
