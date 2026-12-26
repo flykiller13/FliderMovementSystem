@@ -85,6 +85,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Flider|State")
 	void SetControlEnabled(bool bEnabled);
 
+	/** Whether the player's control is on, as set by SetControlEnabled. */
 	UFUNCTION(BlueprintPure, Category="Flider|State")
 	bool IsControlEnabled() const { return bControlEnabled; }
 
@@ -95,6 +96,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Flider|State")
 	void SetFlightEnabled(bool bEnabled);
 
+	/** Whether the component applies its forces, as set by SetFlightEnabled. */
 	UFUNCTION(BlueprintPure, Category="Flider|State")
 	bool IsFlightEnabled() const { return bFlightEnabled; }
 
@@ -106,15 +108,24 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Flider|State")
 	void ResetMotion();
 
-	// The input that acted in the last tick, exactly as it was used. Input is not clamped: a value past 1 turns the plane
-	// faster, and is returned as it is. Zero while control is disabled.
-
+	/**
+	 * The pitch input that acted in the last tick, exactly as it was used. It is not clamped: a value past 1 turns the
+	 * plane faster, and is returned as it is. Zero while control is disabled.
+	 */
 	UFUNCTION(BlueprintPure, Category="Flider|Input")
 	float GetAppliedPitch() const { return AppliedPitch; }
 
+	/**
+	 * The roll input that acted in the last tick, exactly as it was used. It is not clamped: a value past 1 turns the
+	 * plane faster, and is returned as it is. Zero while control is disabled.
+	 */
 	UFUNCTION(BlueprintPure, Category="Flider|Input")
 	float GetAppliedRoll() const { return AppliedRoll; }
 
+	/**
+	 * The yaw input that acted in the last tick, exactly as it was used. It is not clamped: a value past 1 turns the
+	 * plane faster, and is returned as it is. Zero while control is disabled.
+	 */
 	UFUNCTION(BlueprintPure, Category="Flider|Input")
 	float GetAppliedYaw() const { return AppliedYaw; }
 

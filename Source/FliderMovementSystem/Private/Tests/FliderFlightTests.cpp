@@ -505,6 +505,93 @@ bool FFliderBlueprintAccessTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderBlueprintPawnTest, "FliderMovementSystem.Blueprint.PawnReadsState", FliderFlightTests::Flags)
+bool FFliderBlueprintPawnTest::RunTest(const FString& Parameters)
+{
+	// A Blueprint that derives straight from APawn. Its ReadState function copies every getter into a variable.
+	UClass* PawnClass = LoadClass<APawn>(nullptr, TEXT("/FliderMovementSystem/Tests/BP_FliderTestPawn.BP_FliderTestPawn_C"));
+	if (!TestNotNull("Test pawn", PawnClass))
+	{
+		return false;
+	}
+	TestTrue("The test pawn derives directly from APawn", PawnClass->GetSuperClass() == APawn::StaticClass());
+
+	FliderFlightTests::FFlightWorld World;
+	APawn* Pawn = World.GetTestWorld()->SpawnActor<APawn>(PawnClass);
+	UFliderMovementComponent* Movement = Pawn ? Pawn->FindComponentByClass<UFliderMovementComponent>() : nullptr;
+	UPrimitiveComponent* Body = Pawn ? Cast<UPrimitiveComponent>(Pawn->GetRootComponent()) : nullptr;
+	UFunction* ReadState = PawnClass->FindFunctionByName(TEXT("ReadState"));
+	if (!TestNotNull("Movement component", Movement) || !TestNotNull("Body", Body) || !TestNotNull("ReadState", ReadState))
+	{
+		return false;
+	}
+
+	// Nose up with input on every axis, so that every value is something other than its default.
+	Body->SetWorldRotation(FRotator(20.f, 0.f, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	Body->SetPhysicsLinearVelocity(FVector(1500, 0, 100));
+	for (int32 Frame = 0; Frame < 5; ++Frame)
+	{
+		Movement->ApplyThrottle(0.5f);
+		Movement->Pitch(0.5f);
+		Movement->Roll(-0.25f);
+		Movement->Yaw(1.5f);
+		World.Tick();
+	}
+	Pawn->ProcessEvent(ReadState, nullptr);
+
+	auto Variable = [&](const TCHAR* Name)
+	{
+		const FProperty* Property = PawnClass->FindPropertyByName(*(FString(TEXT("Read_")) + Name));
+		TestNotNull(FString::Printf(TEXT("Variable for %s"), Name), Property);
+		return Property;
+	};
+	auto TestBool = [&](const TCHAR* Name, bool bExpected)
+	{
+		if (const FBoolProperty* Property = CastField<FBoolProperty>(Variable(Name)))
+		{
+			TestTrue(FString::Printf(TEXT("%s is true in this flight"), Name), bExpected);
+			TestEqual(Name, Property->GetPropertyValue_InContainer(Pawn), bExpected);
+		}
+	};
+	auto TestNumber = [&](const TCHAR* Name, float Expected)
+	{
+		if (const FNumericProperty* Property = CastField<FNumericProperty>(Variable(Name)))
+		{
+			TestTrue(FString::Printf(TEXT("%s is not zero in this flight"), Name), !FMath::IsNearlyZero(Expected));
+			TestEqual(Name, static_cast<float>(Property->GetFloatingPointPropertyValue(Property->ContainerPtrToValuePtr<void>(Pawn))), Expected);
+		}
+	};
+	auto TestVector = [&](const TCHAR* Name, const FVector& Expected)
+	{
+		const FStructProperty* Property = CastField<FStructProperty>(Variable(Name));
+		if (Property && Property->Struct == TBaseStructure<FVector>::Get())
+		{
+			TestTrue(FString::Printf(TEXT("%s is not zero in this flight"), Name), !Expected.IsNearlyZero());
+			TestEqual(Name, *Property->ContainerPtrToValuePtr<FVector>(Pawn), Expected);
+		}
+		else
+		{
+			AddError(FString::Printf(TEXT("%s is not read as a vector"), Name));
+		}
+	};
+
+	TestBool(TEXT("IsAerodynamicsActive"), Movement->IsAerodynamicsActive());
+	TestBool(TEXT("IsControlEnabled"), Movement->IsControlEnabled());
+	TestBool(TEXT("IsFlightEnabled"), Movement->IsFlightEnabled());
+	TestVector(TEXT("GetLastThrustForce"), Movement->GetLastThrustForce());
+	TestVector(TEXT("GetLastLiftForce"), Movement->GetLastLiftForce());
+	TestVector(TEXT("GetLastDragForce"), Movement->GetLastDragForce());
+	TestVector(TEXT("GetLastGravityForce"), Movement->GetLastGravityForce());
+	TestVector(TEXT("GetLastStabilityTorque"), Movement->GetLastStabilityTorque());
+	TestVector(TEXT("GetLastControlTorque"), Movement->GetLastControlTorque());
+	TestNumber(TEXT("GetAppliedPitch"), Movement->GetAppliedPitch());
+	TestNumber(TEXT("GetAppliedRoll"), Movement->GetAppliedRoll());
+	TestNumber(TEXT("GetAppliedYaw"), Movement->GetAppliedYaw());
+	TestNumber(TEXT("GetVerticalSpeed"), Movement->GetVerticalSpeed());
+	TestNumber(TEXT("GetGLoad"), Movement->GetGLoad());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderDemoMapTest, "FliderMovementSystem.Demo.MapFliesDemoPawn", FliderFlightTests::Flags)
 bool FFliderDemoMapTest::RunTest(const FString& Parameters)
 {
