@@ -211,7 +211,6 @@ bool FFliderPawnNoseTest::RunTest(const FString& Parameters)
 	};
 
 	// BP_FliderDemoPawn sets up input for its player on BeginPlay, and this world has none.
-	AddExpectedError(TEXT("SetInputMode_GameOnly expects a valid player controller"), EAutomationExpectedErrorFlags::Contains, 0);
 	AddExpectedError(TEXT("GetLocalPlayerSubSystemFromPlayerController"), EAutomationExpectedErrorFlags::Contains, 0);
 
 	// Both the C++ pawn and its Blueprint, which must not put another body in front of or in place of the mesh.
