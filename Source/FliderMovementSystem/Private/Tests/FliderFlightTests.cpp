@@ -232,6 +232,42 @@ bool FFliderPawnNoseTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderSlideAndSpoolTest, "FliderMovementSystem.Flight.SideForceAndSpool", FliderFlightTests::Flags)
+bool FFliderSlideAndSpoolTest::RunTest(const FString& Parameters)
+{
+	{
+		// Sliding sideways while flying forward: the side force takes the slide out within a second.
+		FliderFlightTests::FFlightWorld World;
+		UFliderMovementComponent* Movement = FliderFlightTests::SpawnWithoutForces(World);
+		Movement->SideForceMultiplier = 0.001f;
+		Movement->GetPhysicsTarget()->SetPhysicsLinearVelocity(FVector(2500.f, 500.f, 0.f));
+		World.Tick(60);
+		const FVector Velocity = Movement->GetFlightVelocity();
+		TestTrue(FString::Printf(TEXT("The slide is nearly gone (%.0f of 500)"), Velocity.Y), FMath::Abs(Velocity.Y) < 100.0);
+		TestEqual("The forward speed is left alone", Velocity.X, 2500.0, 1.0);
+	}
+	{
+		FliderFlightTests::FFlightWorld World;
+		UFliderMovementComponent* Movement = FliderFlightTests::SpawnWithoutForces(World);
+		Movement->ThrustSpoolTime = 2.f;
+		const auto Run = [&World, Movement](int32 Frames)
+		{
+			for (int32 i = 0; i < Frames; ++i)
+			{
+				Movement->ApplyThrottle(1.f);
+				World.Tick();
+			}
+			return Movement->GetLastThrustForce().Size();
+		};
+		const double Early = Run(30);
+		const double Full = Run(150);
+		TestTrue(FString::Printf(TEXT("Thrust builds up (%.0f, then %.0f)"), Early, Full), Early > 0.0 && Early < Full * 0.35);
+		Movement->SetSpooledThrust(0.f);
+		TestTrue("A restarted engine starts low", Run(2) < Full * 0.1);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderThrustCutTest, "FliderMovementSystem.Flight.CutThrustFliesLikeNoThrust", FliderFlightTests::Flags)
 bool FFliderThrustCutTest::RunTest(const FString& Parameters)
 {

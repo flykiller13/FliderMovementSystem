@@ -76,6 +76,8 @@ void UFliderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	if (!bThrottleApplied)
 	{
 		ThrustLevel = 0.f;
+		// Nobody is working the engine, so it has run down.
+		SpooledThrust = 0.f;
 	}
 	bThrottleApplied = false;
 
@@ -96,6 +98,7 @@ void UFliderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	ApplyDrag();
 	ApplyGravity();
 	ApplyLift();
+	ApplySideForce();
 	ApplyAerodynamicStability();
 
 	if (bDebugForces)
@@ -222,7 +225,10 @@ void UFliderMovementComponent::ApplyThrottle(float ActionValue)
 
 	ThrustLevel = FMath::Min(FMath::Clamp(ActionValue, 0.f, 1.f), ThrottleLimit);
 	bThrottleApplied = true;
-	const FVector ThrustForce = AddTunedForce(GetFlightRotation().GetForwardVector() * Throttle * ThrustLevel);
+	SpooledThrust = ThrustSpoolTime > 0.f
+		? FMath::FInterpConstantTo(SpooledThrust, ThrustLevel, GetWorld()->GetDeltaSeconds(), 1.f / ThrustSpoolTime)
+		: ThrustLevel;
+	const FVector ThrustForce = AddTunedForce(GetFlightRotation().GetForwardVector() * Throttle * SpooledThrust);
 	PendingThrustForce += ThrustForce;
 	DrawForce(ThrustForce, FColor::Red);
 	OnThrustApplied.Broadcast(ThrustLevel);
@@ -270,12 +276,12 @@ void UFliderMovementComponent::ResetMotion()
 		}
 	}
 
-	ThrustLevel = 0.f;
+	ThrustLevel = SpooledThrust = 0.f;
 	bThrottleApplied = false;
 	PendingThrustForce = PendingControlTorque = FVector::ZeroVector;
 	PendingPitch = PendingRoll = PendingYaw = 0.f;
 	AppliedPitch = AppliedRoll = AppliedYaw = 0.f;
-	LastThrustForce = LastLiftForce = LastDragForce = LastGravityForce = FVector::ZeroVector;
+	LastThrustForce = LastLiftForce = LastDragForce = LastGravityForce = LastSideForce = FVector::ZeroVector;
 	LastStabilityTorque = LastControlTorque = FVector::ZeroVector;
 
 	PreviousDeltaTime = 0.f;
@@ -446,7 +452,8 @@ void UFliderMovementComponent::ApplyLift()
 	const float LiftCoefficient = FMath::Clamp(FMath::Sin(GetAngleOfAttack() * 2.f), -0.5f, 1.5f); // TODO - Fix magic numbers
 
 	// Lift acts perpendicular to the wings (along the plane's up vector)
-	LastLiftForce = AddTunedForce(FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient
+	const float SpeedTerm = LiftReferenceSpeed > 0.f ? FMath::Square(EffectiveSpeed) / LiftReferenceSpeed : EffectiveSpeed;
+	LastLiftForce = AddTunedForce(FlightRotation.GetUpVector() * SpeedTerm * LiftMultiplier * LiftCoefficient
 		* FMath::Lerp(1.f, StallLift, StallBlend));
 	DrawForce(LastLiftForce, FColor::Green);
 }
@@ -465,6 +472,21 @@ void UFliderMovementComponent::ApplyDrag()
 	//		 too much speed and go out of control.
 	LastDragForce = AddTunedForce(-GetFlightVelocity().GetSafeNormal() * Speed * Speed * DragCoefficient);
 	DrawForce(LastDragForce, FColor::Purple);
+}
+
+void UFliderMovementComponent::ApplySideForce()
+{
+	LastSideForce = FVector::ZeroVector;
+	const float Speed = GetSpeed();
+	if (SideForceMultiplier <= 0.f || Speed < MinSpeedForAerodynamics)
+	{
+		return;
+	}
+
+	const FVector Right = GetFlightRotation().GetRightVector();
+	const float SideSpeed = FVector::DotProduct(GetFlightVelocity(), Right);
+	LastSideForce = AddTunedForce(-Right * SideSpeed * Speed * SideForceMultiplier);
+	DrawForce(LastSideForce, FColor::Blue);
 }
 
 void UFliderMovementComponent::ApplyAerodynamicStability()

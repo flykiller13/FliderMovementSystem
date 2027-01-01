@@ -74,6 +74,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Flider|Thrust")
 	float GetThrottleLimit() const { return ThrottleLimit; }
 
+	/** Starts the engine already giving this share of full thrust (0 to 1), for example when spawning in flight. */
+	UFUNCTION(BlueprintCallable, Category="Flider|Thrust")
+	void SetSpooledThrust(float Level) { SpooledThrust = FMath::Clamp(Level, 0.f, 1.f); }
+
 	/** False when there is no simulating target, the throttle limit is 0, or control or flight is disabled. */
 	UFUNCTION(BlueprintPure, Category="Flider|Thrust")
 	bool CanApplyThrust() const;
@@ -168,6 +172,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
 	FVector GetLastDragForce() const { return LastDragForce; }
 
+	/** The sideways push of the body and tail in the last tick, as a force (kg cm/s^2). */
+	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
+	FVector GetLastSideForce() const { return LastSideForce; }
+
 	/** Gravity in the last tick, as a force (kg cm/s^2): the target's weight. */
 	UFUNCTION(BlueprintPure, Category="Flider|Readouts")
 	FVector GetLastGravityForce() const { return LastGravityForce; }
@@ -194,6 +202,10 @@ public:
 	/** Applies drag against the velocity, growing with the square of the speed. */
 	UFUNCTION(BlueprintCallable, Category="Flider|Forces")
 	void ApplyDrag();
+
+	/** Applies the push against sliding sideways. */
+	UFUNCTION(BlueprintCallable, Category="Flider|Forces")
+	void ApplySideForce();
 
 	/** Applies the torque that turns the nose into the direction of travel. */
 	UFUNCTION(BlueprintCallable, Category="Flider|Forces")
@@ -245,6 +257,24 @@ public:
 	/** Multiplier for drag, for a 100 kg body. A heavier body gets less. Top speed is about sqrt(Throttle / DragCoefficient). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float DragCoefficient = 0.001f;
+
+	/**
+	 * How hard the body and tail resist sliding sideways, for a 100 kg body: a push along the wings against the sideways
+	 * speed, growing with the speed. 0 leaves a slide to die out on its own.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning", meta=(ClampMin="0"))
+	float SideForceMultiplier = 0.f;
+
+	/**
+	 * 0 makes lift grow in step with the speed. Above 0, lift grows with the speed squared, and is the same as it would be
+	 * in step with the speed at this speed (cm/s).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning", meta=(ClampMin="0"))
+	float LiftReferenceSpeed = 0.f;
+
+	/** Seconds the engine takes from no thrust to full thrust, and back. 0 follows the throttle at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning", meta=(ClampMin="0"))
+	float ThrustSpoolTime = 0.f;
 
 	/** Strength of the torque that turns the nose into the direction of travel. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
@@ -396,6 +426,7 @@ private:
 	FVector LastLiftForce = FVector::ZeroVector;
 	FVector LastDragForce = FVector::ZeroVector;
 	FVector LastGravityForce = FVector::ZeroVector;
+	FVector LastSideForce = FVector::ZeroVector;
 	FVector LastStabilityTorque = FVector::ZeroVector;
 	FVector LastControlTorque = FVector::ZeroVector;
 
@@ -410,6 +441,8 @@ private:
 
 	float ThrottleLimit = 1.f;
 	float ThrustLevel = 0.f;
+	/** What the engine gives, trailing ThrustLevel by ThrustSpoolTime. */
+	float SpooledThrust = 0.f;
 
 	/** Whether ApplyThrottle ran since the last tick, so the level drops to 0 when the caller stops. */
 	bool bThrottleApplied = false;
