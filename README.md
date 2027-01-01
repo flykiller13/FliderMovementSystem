@@ -42,6 +42,14 @@ FlightMovement = CreateDefaultSubobject<UFliderMovementComponent>(TEXT("FlightMo
 - `OnThrustApplied` fires on every `ApplyThrottle` with that level.
 - `SetThrottleLimit` caps thrust. Use 0 to cut it, for example when out of fuel, and 1 to give it back.
 
+### Stall
+
+Off until `StallSpeed` is above 0. Below it, or with the nose more than `StallAngle` above the direction of travel
+(only while slower than `StallAngleSpeed`, if set), the wings lose most of their lift, the nose drops and the controls
+go soft until the plane has dived fast enough again. `GetStallWarning` (0 to 1) rises as a stall comes near, `IsStalled`
+and `OnStallChanged` tell the state, and `SetStallEnabled(false)` holds it off, for example on the ground. A plane only stalls once
+it has flown faster than `StallSpeed`, so one that starts at rest in the air can dive to speed first.
+
 ### Flight state
 
 All of this can be read and used from Blueprint.

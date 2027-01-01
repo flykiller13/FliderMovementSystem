@@ -9,6 +9,9 @@ class UPrimitiveComponent;
 /** Broadcast each time throttle is applied, with the thrust level actually used (0 to 1). */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFliderThrustAppliedSignature, float, ThrustLevel);
 
+/** Broadcast when the wings stall or start flying again. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFliderStallChangedSignature, bool, bStalled);
+
 /**
  * Physics-based glider flight for any actor: thrust, gravity, lift, drag and a torque that turns the nose into the
  * direction of travel. Add it to an actor with a physics-simulating primitive and call Pitch, Roll, Yaw and
@@ -18,6 +21,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FFliderThrustAppliedSignature, float
  * drag are real forces on the target's own mass, so a heavier plane speeds up, climbs and slows down less. Gravity accelerates every mass the
  * same. Turning (input and stability) is applied as acceleration, so the controls do not depend on the target's mass,
  * shape or inertia.
+ *
+ * Stall (off while StallSpeed is 0): below StallSpeed, or with the nose further than StallAngle above the direction of
+ * travel, the wings stop holding the plane up, the nose drops and the controls go soft. Speed gained in the dive gets
+ * the plane flying again. GetStallWarning rises as a stall comes near, and the plane shakes (StallBuffet).
  */
 UCLASS(ClassGroup=(Flider), meta=(BlueprintSpawnableComponent))
 class FLIDERMOVEMENTSYSTEM_API UFliderMovementComponent : public UActorComponent
@@ -128,6 +135,24 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category="Flider|Input")
 	float GetAppliedYaw() const { return AppliedYaw; }
+
+	/** Whether the wings are stalled. */
+	UFUNCTION(BlueprintPure, Category="Flider|Stall")
+	bool IsStalled() const { return bStalled; }
+
+	/** 0 while flying safely, rising to 1 as a stall is reached. 1 while stalled. */
+	UFUNCTION(BlueprintPure, Category="Flider|Stall")
+	float GetStallWarning() const { return StallWarning; }
+
+	/** Turns stalling off while something else holds the plane up, for example its wheels. */
+	UFUNCTION(BlueprintCallable, Category="Flider|Stall")
+	void SetStallEnabled(bool bEnabled);
+
+	UPROPERTY(BlueprintAssignable, Category="Flider|Stall")
+	FFliderStallChangedSignature OnStallChanged;
+
+	/** The warning (0 to 1) for this airspeed (cm/s) and angle of attack (degrees) with the component's values. */
+	float ComputeStallWarning(float Speed, float AngleOfAttackDegrees) const;
 
 	// What the component applied in its last tick, in world space. Zero for anything that did not act.
 
@@ -241,6 +266,38 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Tuning")
 	float MinSpeedForAerodynamics = 10.f;
 
+	/** Below this speed (cm/s) the wings stall. 0 turns stalling off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="0"))
+	float StallSpeed = 0.f;
+
+	/** Nose this far above the direction of travel (degrees) stalls at any speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="1", ClampMax="80"))
+	float StallAngle = 22.f;
+
+	/** Above this speed the angle alone does not stall, so a fast plane can pull hard. 0 is any speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="0"))
+	float StallAngleSpeed = 0.f;
+
+	/** A stall ends above StallSpeed times this, with the nose back down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="1"))
+	float StallRecovery = 1.15f;
+
+	/** Share of the lift left in a stall. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="0", ClampMax="1"))
+	float StallLift = 0.15f;
+
+	/** How hard the nose drops in a stall (rad/s^2). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="0"))
+	float StallNoseDrop = 3.f;
+
+	/** Share of the control strength left in a stall. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="0", ClampMax="1"))
+	float StallControl = 0.35f;
+
+	/** How hard the plane shakes near and in a stall (rad/s^2). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flider|Stall", meta=(ClampMin="0"))
+	float StallBuffet = 1.5f;
+
 	/**
 	 * Rotation from the physics target's own axes to the flight axes. Leave at zero when the body's X axis is the
 	 * nose. A mesh modelled with its nose along +Y needs a yaw of 90.
@@ -309,6 +366,17 @@ private:
 	void AddControlInput(const FVector& Axis, float ActionValue, float Multiplier, float& PendingInput);
 
 	void UpdateGLoad(float DeltaTime);
+
+	/** Decides whether the wings are stalled and applies what a stall does besides the lost lift. */
+	void UpdateStall(float DeltaTime);
+
+	bool bStalled = false;
+	bool bStallEnabled = true;
+	/** Only a plane that has been flying can stall: set once it passes StallSpeed, so one dropped from rest can dive first. */
+	bool bStallArmed = false;
+	float StallWarning = 0.f;
+	/** How far into the stall the forces are, 0 to 1, so lift and control do not jump. */
+	float StallBlend = 0.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPrimitiveComponent> PhysicsTarget;

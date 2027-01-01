@@ -16,6 +16,16 @@ namespace
 	/** How fast the G-load reading follows the measured one, per second. */
 	constexpr float GLoadInterpSpeed = 10.f;
 
+	/** The warning starts this far above the stall speed, and from this share of the stall angle. */
+	constexpr float StallWarningSpeedShare = 1.3f;
+	constexpr float StallWarningAngleShare = 0.6f;
+
+	/** How quickly lift and control are lost and found again, per second. */
+	constexpr float StallBlendRate = 4.f;
+
+	/** A stall by angle ends below this share of the stall angle. */
+	constexpr float StallAngleRecovery = 0.75f;
+
 	/** Stands in for the weight when Gravity is 0 or less, so the force arrows keep a usable scale. */
 	constexpr float EarthGravity = 980.f;
 }
@@ -81,6 +91,7 @@ void UFliderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	PendingPitch = PendingRoll = PendingYaw = 0.f;
 
 	UpdateGLoad(DeltaTime);
+	UpdateStall(DeltaTime);
 
 	ApplyDrag();
 	ApplyGravity();
@@ -180,7 +191,7 @@ void UFliderMovementComponent::AddControlInput(const FVector& Axis, float Action
 {
 	if (CanControl())
 	{
-		const FVector Torque = Axis * ActionValue * Multiplier;
+		const FVector Torque = Axis * ActionValue * Multiplier * FMath::Lerp(1.f, StallControl, StallBlend);
 		AddAngularAcceleration(Torque);
 		PendingControlTorque += Torque;
 		PendingInput += ActionValue;
@@ -269,6 +280,9 @@ void UFliderMovementComponent::ResetMotion()
 
 	PreviousDeltaTime = 0.f;
 	GLoad = 1.f;
+
+	bStalled = bStallArmed = false;
+	StallWarning = StallBlend = 0.f;
 }
 
 bool UFliderMovementComponent::IsAerodynamicsActive() const
@@ -294,6 +308,68 @@ void UFliderMovementComponent::UpdateGLoad(float DeltaTime)
 	}
 	PreviousVelocity = Velocity;
 	PreviousDeltaTime = DeltaTime;
+}
+
+void UFliderMovementComponent::SetStallEnabled(bool bEnabled)
+{
+	bStallEnabled = bEnabled;
+}
+
+float UFliderMovementComponent::ComputeStallWarning(float Speed, float AngleOfAttackDegrees) const
+{
+	if (StallSpeed <= 0.f)
+	{
+		return 0.f;
+	}
+	const float BySpeed = (StallSpeed * StallWarningSpeedShare - Speed) / (StallSpeed * (StallWarningSpeedShare - 1.f));
+	const float ByAngle = StallAngleSpeed > 0.f && Speed > StallAngleSpeed ? 0.f
+		: (AngleOfAttackDegrees - StallAngle * StallWarningAngleShare) / (StallAngle * (1.f - StallWarningAngleShare));
+	return FMath::Clamp(FMath::Max(BySpeed, ByAngle), 0.f, 1.f);
+}
+
+void UFliderMovementComponent::UpdateStall(float DeltaTime)
+{
+	const bool bStallOn = bStallEnabled && StallSpeed > 0.f && CanApplyForces();
+	bStallArmed = bStallOn && (bStallArmed || GetSpeed() >= StallSpeed);
+	const bool bCanStall = bStallArmed;
+	const float Speed = bCanStall ? GetSpeed() : 0.f;
+	// Below the aerodynamic speed there is no direction of travel to speak of.
+	const float Angle = bCanStall && IsAerodynamicsActive() ? FMath::RadiansToDegrees(GetAngleOfAttack()) : 0.f;
+
+	bool bNowStalled = false;
+	if (bCanStall)
+	{
+		bNowStalled = bStalled
+			? Speed < StallSpeed * StallRecovery || Angle > StallAngle * StallAngleRecovery
+			: Speed < StallSpeed || (Angle > StallAngle && (StallAngleSpeed <= 0.f || Speed <= StallAngleSpeed));
+	}
+	StallWarning = !bCanStall ? 0.f : bNowStalled ? 1.f : ComputeStallWarning(Speed, Angle);
+	// Switched off, there is nothing to ease out of: whatever holds the plane up now has all of it at once.
+	StallBlend = bCanStall ? FMath::FInterpConstantTo(StallBlend, bNowStalled ? 1.f : 0.f, DeltaTime, StallBlendRate) : 0.f;
+
+	if (bNowStalled != bStalled)
+	{
+		bStalled = bNowStalled;
+		OnStallChanged.Broadcast(bStalled);
+	}
+	if (!bCanStall)
+	{
+		return;
+	}
+
+	if (StallBlend > 0.f)
+	{
+		// The nose falls towards straight down, harder the further from it.
+		const FVector Drop = FVector::CrossProduct(GetFlightRotation().GetForwardVector(), FVector::DownVector);
+		AddAngularAcceleration(Drop * StallNoseDrop * StallBlend);
+	}
+	if (StallWarning > 0.f)
+	{
+		const float Time = GetWorld()->GetTimeSeconds() * 14.f;
+		const FQuat FlightRotation = GetFlightRotation();
+		AddAngularAcceleration((FlightRotation.GetForwardVector() * FMath::PerlinNoise1D(Time)
+			+ FlightRotation.GetRightVector() * FMath::PerlinNoise1D(Time + 37.f)) * StallBuffet * StallWarning);
+	}
 }
 
 void UFliderMovementComponent::ApplyGravity()
@@ -370,7 +446,8 @@ void UFliderMovementComponent::ApplyLift()
 	const float LiftCoefficient = FMath::Clamp(FMath::Sin(GetAngleOfAttack() * 2.f), -0.5f, 1.5f); // TODO - Fix magic numbers
 
 	// Lift acts perpendicular to the wings (along the plane's up vector)
-	LastLiftForce = AddTunedForce(FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient);
+	LastLiftForce = AddTunedForce(FlightRotation.GetUpVector() * EffectiveSpeed * LiftMultiplier * LiftCoefficient
+		* FMath::Lerp(1.f, StallLift, StallBlend));
 	DrawForce(LastLiftForce, FColor::Green);
 }
 

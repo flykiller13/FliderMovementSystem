@@ -611,4 +611,20 @@ bool FFliderDemoMapTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFliderStallWarningTest, "FliderMovementSystem.Stall", FliderFlightTests::Flags)
+bool FFliderStallWarningTest::RunTest(const FString& Parameters)
+{
+	UFliderMovementComponent* Movement = NewObject<UFliderMovementComponent>();
+	TestEqual(TEXT("Stalling is off until it has a speed"), Movement->ComputeStallWarning(100.f, 60.f), 0.f);
+	Movement->StallSpeed = 1000.f;
+	Movement->StallAngle = 20.f;
+	TestEqual(TEXT("Fast and level is safe"), Movement->ComputeStallWarning(2000.f, 0.f), 0.f);
+	TestTrue(TEXT("Slowing down warns"), Movement->ComputeStallWarning(1150.f, 0.f) > 0.f);
+	TestEqual(TEXT("The stall speed is the stall"), Movement->ComputeStallWarning(1000.f, 0.f), 1.f);
+	TestTrue(TEXT("A high nose warns"), Movement->ComputeStallWarning(2000.f, 16.f) > 0.f);
+	Movement->StallAngleSpeed = 1500.f;
+	TestEqual(TEXT("A fast plane may pull hard"), Movement->ComputeStallWarning(2000.f, 30.f), 0.f);
+	return true;
+}
+
 #endif
